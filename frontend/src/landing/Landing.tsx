@@ -452,7 +452,7 @@ export default function Landing() {
           <ol className="steps">
             <li><span className="dot"></span><h3>Research</h3><p>An agent and its research subagent dig into the idea and write the context into TuringDB.</p></li>
             <li><span className="dot"></span><h3>Feasibility</h3><p>Jev checks whether each idea is good and can actually be built. The verdict goes to TuringDB too.</p></li>
-            <li><span className="dot"></span><h3>Crowd</h3><p>20 real people from the TuringDB graph become digital twins and react. Their reactions blend in a weighted ensemble.</p></li>
+            <li><span className="dot"></span><h3>Crowd</h3><p>20 digital twins per market, synthesised from the research and stored as TuringDB nodes, scroll a feed and react. Simulated, and labelled so.</p></li>
             <li><span className="dot"></span><h3>Ads</h3><p>fal and PolyAI breed several ads per idea, written from what TuringDB knows about the audience.</p></li>
             <li><span className="dot"></span><h3>Selection</h3><p>Jev scores the ads with the ensemble. Weak ones are cut and survivors are bred again, until one is left.</p></li>
           </ol>

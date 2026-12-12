@@ -12,3 +12,8 @@ runs/*/tmp/
 *.log
 vendor/
 .scratch/
+
+# demo recording output
+demo/*.webm
+demo/*.mp4
+demo/.raw/
