@@ -121,7 +121,7 @@ export function RunScreen({ mode: baseMode }: { mode: 'live' | 'replay' | 'fixtu
           <div className="run" title={`${stream.state.brief.idea} — ${stream.state.brief.product}`}>
             {runId} · {stream.state.research && !stream.state.researchUi.briefDerived ? stream.state.brief.idea : stream.state.brief.product}
             {stream.state.brief.islands?.length ? ` · ${stream.state.brief.islands.join(' / ')}` : ''}
-            {stream.state.current_generation >= 0 ? ` · gen ${stream.state.current_generation}/${Math.max(0, stream.state.brief.generations - 1)}` : ''}
+            {stream.state.current_generation >= 0 ? ` · gen ${stream.state.current_generation} (${stream.state.current_generation + 1} of ${stream.state.brief.generations})` : ''}
             {' · '}
             {fmtUsd(stream.state.cost_usd_total)} · seq {stream.state.lastSeq}
           </div>
