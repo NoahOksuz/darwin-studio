@@ -8,6 +8,7 @@ import { AdVisual, LessonCard, ProviderBadge, SourceBadge } from './bits'
 import { CategoryChip, SourceRefs, useSourceIndex } from '../screens/ResearchScreen'
 import { useAction } from './useAction'
 import { JevSection, TwinVotesLine, fitnessKeyLabel, fitnessKeyValue } from './jev'
+import { HonestyLabel, VideoPlayer, adVideo } from './WinnerVideo'
 
 export function AdModal({ adId, onClose }: { adId: string; onClose: () => void }) {
   const { state, openAd, readOnly, runId } = useRun()
@@ -35,6 +36,7 @@ export function AdModal({ adId, onClose }: { adId: string; onClose: () => void }
   const missingInsp = (ad.inspired_by ?? []).length - insp.length
   const used = lessonsUsedBy(state, ad)
   const missingUsed = (ad.lessons_used ?? []).length - used.length
+  const video = adVideo(ad)
 
   return (
     <div className="modal-bg" onClick={onClose}>
@@ -59,6 +61,12 @@ export function AdModal({ adId, onClose }: { adId: string; onClose: () => void }
         <div style={{ display: 'grid', gridTemplateColumns: '320px 1fr 1fr', gap: '1.4rem' }}>
           <div className="col">
             <AdVisual ad={ad} brand={state.brief.brand} scale={0.85} />
+            {video && (
+              <>
+                <VideoPlayer asset={video} compact />
+                <HonestyLabel asset={video} />
+              </>
+            )}
             {ad.assets.map((a, i) => (
               <div key={i} className="tiny faint">
                 {a.kind} · {a.model || 'placeholder'} · {fmtUsd(a.cost_usd)}

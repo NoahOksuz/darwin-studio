@@ -192,8 +192,9 @@ def build_image_prompt(ad: Ad, brief: Brief) -> str:
 def build_video_prompt(ad: Ad, brief: Brief) -> str:
     g = ad.genome
     return (
-        f"Slow cinematic push-in on the scene: {g.visual_motif}. Gentle steam, warm {g.emotion} mood, "
-        f"subtle natural motion, ad-campaign quality, no text overlays. Product: {brief.product}."
+        f"6-second {g.format} ad shot for {brief.product}. Scene: {g.visual_motif}. "
+        f"Story beat: {ad.headline}. Mood: {g.emotion}. Slow cinematic camera move, natural subtle motion, "
+        f"premium commercial look, consistent lighting, no on-screen text, no logos, no watermarks."
     )
 
 

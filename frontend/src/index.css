@@ -629,3 +629,17 @@ button.breed-btn { white-space: nowrap; flex: none; }
 .would.ignore { background: var(--soft); color: var(--faint); }
 .cv-table td.gap b { font: 500 0.85rem var(--mono); color: var(--violet); }
 .score-col.jev-panel { display: flex; flex-direction: column; gap: 0.45rem; }
+
+/* ---------- winner 20 s video ad ---------- */
+.winner-video { display: flex; flex-direction: column; gap: 0.6rem; max-width: 1180px; }
+.ad-video { position: relative; width: 100%; aspect-ratio: 16 / 9; border-radius: 14px; overflow: hidden; background: var(--ink); box-shadow: 0 18px 50px -24px var(--shadow, #6D4AFF55); border: 1px solid var(--line); }
+.ad-video video { width: 100%; height: 100%; display: block; object-fit: cover; background: #1C1830; }
+.ad-video .unmute { position: absolute; top: 14px; right: 14px; background: #FBFAF7; color: #1C1830; border: 1px solid #6D4AFF; border-radius: 999px; }
+.ad-video.compact { border-radius: 10px; box-shadow: none; }
+.ad-video.compact .unmute { top: 8px; right: 8px; }
+.ad-video.rendering { display: grid; place-items: center; background: var(--soft); color: var(--ink); }
+.vid-progress { width: min(420px, 70%); height: 6px; border-radius: 999px; background: var(--line); overflow: hidden; }
+.vid-progress span { display: block; height: 100%; background: var(--violet); transition: width 0.6s ease; }
+.vid-steps { list-style: none; padding: 0; margin: 0; text-align: center; }
+.vid-steps li.warn { color: var(--amtext); }
+.ad-video-label .sim-tag { margin-right: 0.3rem; }

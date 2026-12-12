@@ -87,6 +87,7 @@ class RunManager:
         self._aux_evos: dict[str, Evolution] = {}   # render helpers for runs without a live evolution
         self._orphans: set[str] = set()             # rebuilt runs waiting for an event loop to resume
         self._lesson_tasks: dict[str, asyncio.Task] = {}  # finals started before the final commit
+        self._video_tasks: dict[str, asyncio.Task] = {}   # winner 20 s video ad (backend/render/video_ad.py)
 
     # ------------------------------------------------------------------ deps
     @property
@@ -754,7 +755,64 @@ class RunManager:
                  "generations": len([g for g in run.generations if g.ad_ids]),
                  "minutes": round((time.time() - t0) / 60, 1), "cost_usd": round(run.cost_usd_total, 4)}
         await self._emit(run_id, "run_finished", {"winner_id": winner_id, "stats": stats, "decided_by": how})
+        if winner_id:
+            try:
+                from backend.render.fal_render import fal_available
+                from backend.render.video_ad import winner_video_enabled
+
+                if fal_available() and winner_video_enabled():
+                    self.start_winner_video(run_id, winner_id)
+            except Exception as e:  # never block the finish
+                log.warning("winner video not started: %s", e)
         return winner_id
+
+    # ------------------------------------------------------------------ winner 20 s video ad
+    def winner_id(self, run_id: str) -> Optional[str]:
+        self._ensure(run_id)
+        for ev in reversed(self.logs[run_id].events):
+            if ev.type == "run_finished":
+                return ev.data.get("winner_id") or None
+        return None
+
+    def winner_video_running(self, run_id: str) -> bool:
+        t = self._video_tasks.get(run_id)
+        return t is not None and not t.done()
+
+    def start_winner_video(self, run_id: str, ad_id: str, force: bool = False) -> bool:
+        """Launch the 20 s ad render in the background (False if one is already running for this run)."""
+        if self.winner_video_running(run_id):
+            return False
+        self._video_tasks[run_id] = asyncio.create_task(self._winner_video(run_id, ad_id, force),
+                                                        name=f"winner-video-{run_id}")
+        return True
+
+    async def _winner_video(self, run_id: str, ad_id: str, force: bool = False) -> Optional[Any]:
+        from backend.render.video_ad import render_winner_ad
+
+        run = self._ensure(run_id)
+        ad = self._ad(run, ad_id)
+        run_dir = get_settings().runs_dir / run_id
+
+        async def emit(t: str, data: dict) -> Any:
+            return await self._emit(run_id, t, data)
+
+        try:
+            asset = await render_winner_ad(ad, run.brief, run_dir, self.llm, emit=emit, force=force)
+        except Exception as e:
+            log.warning("winner video failed for %s: %s", run_id, e)
+            await self._emit(run_id, "log", {"level": "warn", "winner_video": {"step": "failed"},
+                                             "message": f"Winner video: failed — {type(e).__name__}: {str(e)[:200]}"})
+            return None
+        # record each video once (a forced re-render replaces it); its spend is counted with that record
+        prev = [a for a in ad.assets if a.kind == "video" and a.url == asset.url]
+        if prev and not force:
+            return asset
+        await self._emit(run_id, "asset_rendered", {"ad_id": ad_id, "asset": asset.model_dump(mode="json")})
+        if asset.cost_usd > 0:
+            total = round(run.cost_usd_total + asset.cost_usd, 6)
+            await self._emit(run_id, "cost_update", {"delta_usd": asset.cost_usd, "total_usd": total,
+                                                     "item": f"winner video {ad_id} ({asset.model})", "category": "render"})
+        return asset
 
     # ------------------------------------------------------------------ extras
     async def render(self, run_id: str, ad_ids: Optional[list[str]] = None) -> int:

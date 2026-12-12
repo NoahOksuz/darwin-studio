@@ -109,6 +109,8 @@ export interface LogLine {
   jev_fallback?: boolean
   island?: string
   generation?: number
+  /** winner 20 s video ad progress (backend/render/video_ad.py) */
+  winner_video?: { step?: string; done?: number; total?: number }
 }
 
 /** UI-only (CONTRACT §10): one twin's reaction to one ad in this run (twin_reacted) */
@@ -905,6 +907,8 @@ export function reduce(prev: RunState, ev: Event): RunState {
         if (d.island != null) line.island = String(d.island)
         if (d.generation != null) line.generation = Number(d.generation)
       }
+      if (d.winner_video && typeof d.winner_video === 'object') line.winner_video = d.winner_video
+      else if (d.winner_video === true) line.winner_video = {}
       const logs = [...s.logs, line]
       s = { ...s, logs: logs.length > LOG_CAP ? logs.slice(-LOG_CAP) : logs }
       if (d.fatal === true) s.status = 'error' // mirrors state.py (CONTRACT §7)

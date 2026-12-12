@@ -1060,6 +1060,12 @@ class MockLLM(LLM):
         f = ctx.get("fitness", 0.0)
         return {"cause_of_death": f"{island} panel: '{quote}' — fitness {f:.2f}, outcompeted"}
 
+    # -- winner video storyboard (backend/render/video_ad.py) ------------------------
+    def _t_video_storyboard(self, ctx: dict) -> dict:
+        from backend.render.video_ad import mock_storyboard
+
+        return mock_storyboard(ctx)
+
     # -- research (backend/research.py) ----------------------------------------------
     def _t_research_plan(self, ctx: dict) -> dict:
         idea = str(ctx.get("idea") or "")

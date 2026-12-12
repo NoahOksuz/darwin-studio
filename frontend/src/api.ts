@@ -172,6 +172,13 @@ export const api = {
     req<{ run_id: string }>('POST', `/api/runs/${enc(id)}/fork`, { generation, reason }),
   render: (id: string, ad_ids?: string[], confirm_over_budget?: boolean) =>
     req<{ ok: boolean; estimated_usd: number }>('POST', `/api/runs/${enc(id)}/render`, { ad_ids, confirm_over_budget }),
+  winnerVideo: (id: string, opts?: { ad_id?: string; force?: boolean; confirm_over_budget?: boolean }) =>
+    req<{ ok: boolean; cached?: boolean; estimated_usd: number; url?: string }>('POST', `/api/runs/${enc(id)}/winner/video`, opts ?? {}),
+  winnerVideoStatus: (id: string) =>
+    req<{ ok: boolean; ad_id: string | null; cached: boolean; running: boolean; fal: boolean; enabled: boolean; estimated_usd: number; url: string | null }>(
+      'GET',
+      `/api/runs/${enc(id)}/winner/video`,
+    ),
   finals: (id: string) => req<{ finals: Finals }>('POST', `/api/runs/${enc(id)}/finals`),
   exportFinals: (id: string, format: 'text' | 'csv') =>
     req<string>('GET', `/api/runs/${enc(id)}/finals/export?format=${format}`),

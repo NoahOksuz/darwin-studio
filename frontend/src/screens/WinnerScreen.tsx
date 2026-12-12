@@ -5,6 +5,7 @@ import { GENE_LABEL, fmtUsd, islandColor } from '../theme'
 import { HelixLink } from '../components/dna'
 import { AdVisual, LessonCard } from '../components/bits'
 import { JevVerdictPanel } from '../components/jev'
+import { WinnerVideo } from '../components/WinnerVideo'
 
 export function WinnerScreen() {
   const { state, openAd } = useRun()
@@ -32,6 +33,8 @@ export function WinnerScreen() {
   ]
 
   return (
+    <div className="col" style={{ gap: '2rem' }}>
+    <WinnerVideo ad={winner} provisional={provisional} />
     <div className="winner">
       <AdVisual ad={winner} brand={state.brief.brand} scale={1.4} />
       <div className="col" style={{ gap: '1.1rem' }}>
@@ -121,6 +124,7 @@ export function WinnerScreen() {
           ))}
         </div>
       </div>
+    </div>
     </div>
   )
 }
