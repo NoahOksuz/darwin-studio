@@ -55,7 +55,7 @@ JudgeKind = Literal["mirofish", "local_crowd", "brox", "room_vote", "predator_br
 
 SOURCE_LABELS: dict[str, str] = {
     "mirofish": "Simulated crowd (MiroFish)",
-    "local_crowd": "Simulated panel (LLM fallback)",
+    "local_crowd": "Simulated crowd — digital twins (LLM)",
     "brox": "brox twins (real-person twins)",
     "brox_manual": "brox twins (real-person twins) — imported by hand",
     "brox_test": "TEST FIXTURE / synthetic paste — NOT real brox data",

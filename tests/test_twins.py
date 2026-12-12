@@ -75,7 +75,7 @@ def check_run(m, run, *, first: bool):
         assert per_ad[e.data["ad_id"]] == 20
         m_ = e.data["reaction"]["metrics"]
         assert m_["would_buy"] + m_["would_share"] + m_["ignored"] == 20
-        assert e.data["reaction"]["judge"] == "Simulated panel (LLM fallback)"
+        assert e.data["reaction"]["judge"] == "Simulated crowd — digital twins (LLM)"
     for e in tr[:50]:
         d = e.data
         assert d["twin_id"] in run.twins and run.twins[d["twin_id"]].island == d["island"]
