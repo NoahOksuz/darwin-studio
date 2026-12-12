@@ -268,7 +268,7 @@ async def test_mirofish_cold_cache_sets_up_in_background(env, monkeypatch):
     fake = FakeMF()
     monkeypatch.setattr(evo_mod.Evolution, "_get_mirofish", lambda self: fake)
     m = make_manager()
-    run = await m.create_run(Brief(generations=1, population_per_island=3), BreederSettings(auto_approve=True, auto_approve_research=True))
+    run = await m.create_run(Brief(generations=1, population_per_island=3), BreederSettings(auto_approve=True, auto_approve_research=True, judge="auto"))
     await m.start(run.id)
     await m.wait(run.id, timeout=30)
     jd = [e.data for e in m.eventlog(run.id).events if e.type == "judging_done"]

@@ -297,7 +297,7 @@ async def test_mirofish_unreachable_falls_back(env, monkeypatch):
 
     reload_settings()
     m = make_manager()
-    run = await full_run(m, generations=1)
+    run = await full_run(m, generations=1, judge="auto")
     jd = [e for e in m.eventlog(run.id).events if e.type == "judging_done"]
     assert len(jd) == 3
     assert all(e.data["fallback_used"] and e.data["judge_kind"] == "local_crowd" for e in jd)
