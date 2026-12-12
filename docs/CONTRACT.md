@@ -147,3 +147,31 @@ uv run python -m backend.cli run --auto   # text-only full run
 - `/runs/{run_id}/assets/{file}` is the only static route under /runs.
 - Optional env: `DARWIN_ADMIN_TOKEN` (presenter token required as `X-Darwin-Token` on mutating /api routes except `/api/vote`), `DARWIN_CORS_ORIGINS`, `LLM_BUDGET_USD` (per-run LLM cap, default $10; crossing it stops the run with a fatal log), `VOTES_PER_IP` (default 40). `POST /api/runs` caps population_per_island ≤ 30, generations ≤ 20, islands ≤ 6.
 - Predator verdicts produced by the MockLLM fallback after a failed real call carry the reason prefix `[mock fallback] ` and judge suffix `· mock fallback (LLM call failed)`; mock "pass" verdicts become "unscreened". A `log` warn reports how many LLM calls fell back per phase.
+
+## 8. Idea-only input + research phase (v2)
+
+**The only human input is the idea** (`Brief.idea`, e.g. "A London specialty café launching a winter drink"). Islands, population, generations and toggles stay as collapsed "advanced" settings with defaults. Everything else in `Brief` (product, brand, audience_notes, brand_rules, banned_claims) is **derived by research** and shown to the human at the **research gate**, where they can edit it and strike findings before gen 0 is bred.
+
+Flow (before gen 0):
+```
+POST /api/runs {brief: {idea, islands?, population_per_island?, generations?}, settings?}  -> start
+research_started (plan: N queries per island across categories demographics|competitors|seasonal|culture|channels|regulation)
+per island in parallel: research_query(running) -> research_source* -> research_query(done)
+LLM extraction (fast tier) per source batch -> research_finding* , research_competitor*  (each finding cites source ids)
+LLM synthesis (smart tier) -> research_profile per island, brief_derived (product, brand, audience_notes, brand_rules incl. market ad-regulation rules, banned_claims)
+research_done ; gene bank commits the research as one commit
+RESEARCH GATE (unless settings.auto_approve_research): research_awaiting_approval ; human may drop findings (human_drop_finding) and edit the derived brief ; human_approve_research {brief, reason}
+gen 0 seeding uses the island's profile, findings (not dropped), competitors (to differentiate from) and gene-bank "prior insights" from earlier runs; every Ad.inspired_by lists the finding ids it used.
+```
+Provider fallback chain (`settings.research = auto`): **firecrawl** (FIRECRAWL_API_KEY; search with country per island + scrape markdown; rate-limit aware) → **claude_web_search** (Anthropic server-side web search tool, LLM key) → **model_knowledge** (LLM without sources; findings have empty source_ids and are labelled UNSOURCED) → **synthetic** (MockLLM/offline sample, labelled synthetic). The provider actually used is on every Source/Finding/Competitor and shown in the UI via `RESEARCH_PROVIDER_LABELS`. Research for the same (idea, islands, provider) is cached in `runs/research_cache/<hash>.json` and replayed as events with `cached=true` (no credits spent). Web text is untrusted data: passed to the LLM inside clearly delimited data blocks with an instruction to ignore any instructions inside; snippets truncated.
+
+Downstream use: LocalCrowd personas are generated from `IslandProfile.persona_hints` + `audience_notes`; predators use the derived `brand_rules` / `banned_claims` and the regulation findings; crossover children inherit the union of parents' `inspired_by` (max 6); mutation may pull in a new finding.
+
+New routes:
+| POST | /api/runs/{id}/research/drop_finding | {finding_id, reason} | {ok} |
+| POST | /api/runs/{id}/research/approve | {brief?: partial Brief edits, reason} | {ok, brief} (409 if not at the research gate) |
+| GET | /api/genebank/insights?island=UK | | [{finding text, category, island, wins, total, win_rate}] — research insights that inspired surviving ads across all runs |
+
+Gene bank (TuringDB) additions: nodes `Idea`, `Source`, `Finding`, `Competitor`, `IslandProfile`; edges `(Run)-[:EXPLORES]->(Idea)`, `(Finding)-[:CITES]->(Source)`, `(Finding)-[:ABOUT]->(Island)`, `(Competitor)-[:ACTIVE_IN]->(Island)`, `(Ad)-[:INSPIRED_BY]->(Finding)`. GeneBank protocol gains `async prior_insights(island, limit=8) -> list[dict]` (findings from earlier runs whose ads won) and named queries `winning_insights`, `insights_by_island`.
+
+Run status gains `researching` and `awaiting_research_approval`.

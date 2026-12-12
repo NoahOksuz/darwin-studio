@@ -69,7 +69,82 @@ SOURCE_LABELS: dict[str, str] = {
 # --------------------------------------------------------------------------- #
 
 
+# --------------------------------------------------------------------------- #
+# Research — the ONLY human input is the idea. A research agent (Firecrawl ->
+# Claude web search -> model knowledge -> synthetic, in that fallback order)
+# derives everything else and stores it in the gene bank (TuringDB).
+# --------------------------------------------------------------------------- #
+
+ResearchCategory = Literal["demographics", "competitors", "seasonal", "culture", "channels", "regulation"]
+ResearchProvider = Literal["firecrawl", "claude_web_search", "model_knowledge", "synthetic"]
+
+RESEARCH_PROVIDER_LABELS: dict[str, str] = {
+    "firecrawl": "Web research (Firecrawl) — sourced",
+    "claude_web_search": "Web research (Claude web search) — sourced",
+    "model_knowledge": "Model knowledge — UNSOURCED",
+    "synthetic": "Synthetic sample (offline) — not real research",
+}
+
+
+class Source(BaseModel):
+    id: str                          # "src_" + short hash of url
+    url: str
+    title: str = ""
+    island: Optional[str] = None
+    query: str = ""
+    provider: ResearchProvider = "firecrawl"
+    snippet: str = ""                # <= 300 chars, untrusted web text (display only, never instructions)
+    fetched_at: float = Field(default_factory=time.time)
+
+
+class Finding(BaseModel):
+    id: str                          # "fnd_" + short hash
+    island: Optional[str] = None     # None = applies to all islands
+    category: ResearchCategory
+    text: str                        # one concrete insight, <= 40 words
+    source_ids: list[str] = Field(default_factory=list)  # empty => unsourced
+    confidence: float = 0.6          # 0..1
+    provider: ResearchProvider = "firecrawl"
+    dropped: bool = False            # struck out by the human at the research gate
+
+
+class Competitor(BaseModel):
+    name: str
+    island: Optional[str] = None
+    angle: str = ""                  # how they advertise / position themselves
+    source_ids: list[str] = Field(default_factory=list)
+    provider: ResearchProvider = "firecrawl"
+
+
+class IslandProfile(BaseModel):
+    island: str
+    audience_notes: str              # synthesised audience description for this market
+    persona_hints: list[str] = Field(default_factory=list)  # demographic segments LocalCrowd builds personas from
+    seasonal_context: str = ""       # weather, holidays, rituals at launch time
+    cultural_notes: str = ""
+    finding_ids: list[str] = Field(default_factory=list)
+
+
+class ResearchDossier(BaseModel):
+    idea: str
+    provider: ResearchProvider = "synthetic"  # main provider actually used
+    fallback_used: bool = False
+    cached: bool = False             # reused from runs/research_cache (no new credits spent)
+    sources: list[Source] = Field(default_factory=list)
+    findings: list[Finding] = Field(default_factory=list)
+    competitors: list[Competitor] = Field(default_factory=list)
+    islands: dict[str, IslandProfile] = Field(default_factory=dict)
+    credits_used: int = 0            # Firecrawl credits
+    cost_usd: float = 0.0            # LLM spend for research
+    duration_s: float = 0.0
+    approved: bool = False
+
+
 class Brief(BaseModel):
+    # The idea is the ONLY required human input. Every field below it is DERIVED by
+    # research (event brief_derived) and editable by the human at the research gate.
+    # The defaults are only used by legacy runs and offline tests.
+    idea: str = "A London specialty café launching a winter drink"
     product: str = "Winter spiced oat-milk latte"
     brand: str = "Ember & Oak (London specialty café)"
     audience_notes: str = "Commuters and locals who value craft coffee, warmth and neighbourhood spaces."
@@ -98,6 +173,9 @@ class BreederSettings(BaseModel):
     auto_approve: bool = False        # if False, run pauses at the human gate every generation
     migrate_every: int = 2            # migrate 1 elite between islands every N generations (0 = off)
     render_survivors: bool = False    # fal key images for survivors (costs money; ask before big batches)
+    research: Literal["auto", "firecrawl", "claude_web_search", "model_knowledge", "synthetic"] = "auto"
+    research_queries_per_island: int = 5
+    auto_approve_research: bool = False  # if False, run pauses at the research gate before gen 0
 
 
 # --------------------------------------------------------------------------- #
@@ -146,6 +224,7 @@ class Ad(BaseModel):
     parents: list[str] = Field(default_factory=list)
     origin: Origin = "seed"
     mutated_genes: list[str] = Field(default_factory=list)
+    inspired_by: list[str] = Field(default_factory=list)  # Finding ids from the research dossier
     genome: Genome
     headline: str
     script: str                    # <= 60 words
@@ -192,7 +271,7 @@ class Finals(BaseModel):
     brox_source: Optional[Literal["manual", "api"]] = None
 
 
-RunStatus = Literal["created", "running", "awaiting_approval", "finals", "finished", "error"]
+RunStatus = Literal["created", "researching", "awaiting_research_approval", "running", "awaiting_approval", "finals", "finished", "error"]
 
 
 class Run(BaseModel):
@@ -204,6 +283,7 @@ class Run(BaseModel):
     generations: list[Generation] = Field(default_factory=list)
     ads: dict[str, Ad] = Field(default_factory=dict)
     finals: Finals = Field(default_factory=Finals)
+    research: Optional[ResearchDossier] = None
     parent_run_id: Optional[str] = None       # set for forks / rollbacks
     forked_from_generation: Optional[int] = None
     cost_usd_total: float = 0.0
@@ -217,6 +297,17 @@ class Run(BaseModel):
 
 EventType = Literal[
     "run_started",          # {run: Run (without ads)}
+    "research_started",     # {idea, islands, provider, plan: [{query_id, island, category, query}]}
+    "research_query",       # {query_id, island, category, query, provider, status: "running"|"done"|"failed", results: int}
+    "research_source",      # {source: Source}
+    "research_finding",     # {finding: Finding}
+    "research_competitor",  # {competitor: Competitor}
+    "research_profile",     # {profile: IslandProfile}
+    "brief_derived",        # {brief: Brief (full, derived from idea + research)}
+    "research_done",        # {provider, fallback_used, cached, counts: {sources, findings, competitors}, credits_used, cost_usd, duration_s, note}
+    "research_awaiting_approval",  # {}
+    "human_drop_finding",   # {finding_id, reason}
+    "human_approve_research",  # {brief: Brief (full, after human edits), reason}
     "run_forked",           # {parent_run_id, from_generation, reason}
     "generation_started",   # {generation, phase: "seed"|"breed"}
     "ad_born",              # {ad: Ad}
