@@ -212,7 +212,9 @@ async def health() -> dict:
 @app.get("/api/defaults")
 async def defaults() -> dict:
     b = Brief(islands=["UK", "US"])  # demo default: two markets (Japan stays available in the form)
-    return {"idea": b.idea, "brief": b.model_dump(mode="json"), "settings": BreederSettings().model_dump(mode="json")}
+    # UI default: the whole workflow runs hands-free (the breeder can still step in at any time)
+    st = BreederSettings(auto_approve=True, auto_approve_research=True, auto_finish=True)
+    return {"idea": b.idea, "brief": b.model_dump(mode="json"), "settings": st.model_dump(mode="json")}
 
 
 # --------------------------------------------------------------------------- runs

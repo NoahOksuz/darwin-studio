@@ -230,6 +230,7 @@ class BreederSettings(BaseModel):
     research: Literal["auto", "firecrawl", "claude_web_search", "model_knowledge", "synthetic"] = "auto"
     research_queries_per_island: int = 5
     auto_approve_research: bool = False  # if False, run pauses at the research gate before gen 0
+    auto_finish: bool = False         # if True: when evolution completes, start the finals and finish (winner = best fitness) -> winner chain
     jev_weight: float = 0.5           # ensemble = (1-w)*crowd + w*Jev (0.5 = equal weights; 0 = crowd only)
 
 

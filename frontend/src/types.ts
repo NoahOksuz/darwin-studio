@@ -220,6 +220,7 @@ export interface BreederSettings {
   research: ResearchSetting
   research_queries_per_island: number
   auto_approve_research: boolean
+  auto_finish?: boolean
   /** CONTRACT §11: ensemble = (1-w)*crowd + w*Jev (0.5 = equal weights; 0 = crowd only) */
   jev_weight?: number
 }
@@ -605,12 +606,13 @@ export const DEFAULT_SETTINGS: BreederSettings = {
   mutation_rate: 0.3,
   exploration: 0.25,
   judge: 'auto',
-  auto_approve: false,
+  auto_approve: true,
   migrate_every: 2,
   render_survivors: false,
   research: 'auto',
   research_queries_per_island: 5,
-  auto_approve_research: false,
+  auto_approve_research: true,
+  auto_finish: true,
   jev_weight: 0.5,
 }
 

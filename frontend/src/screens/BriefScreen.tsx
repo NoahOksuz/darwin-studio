@@ -232,6 +232,10 @@ export function BriefScreen() {
                   Auto-approve generations (skip the breeder gate)
                 </label>
                 <label className="check">
+                  <input type="checkbox" checked={!!settings.auto_finish} onChange={(e) => S('auto_finish', e.target.checked)} />
+                  Auto-finish (finals, winner by crowd + Jev, then 10 scripts, voice and the 20 s video)
+                </label>
+                <label className="check">
                   <input
                     type="checkbox"
                     checked={settings.render_survivors}

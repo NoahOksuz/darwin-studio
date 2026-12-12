@@ -291,7 +291,32 @@ class RunManager:
             self._drop_hook(run.id, old)
         evo = Evolution(run, self.logs[run.id], self.llm, self.genebank)
         self.evos[run.id] = evo
-        self.tasks[run.id] = asyncio.create_task(evo.run_loop(**kw), name=f"evolution-{run.id}")
+        task = asyncio.create_task(evo.run_loop(**kw), name=f"evolution-{run.id}")
+        self.tasks[run.id] = task
+        rid = run.id
+
+        def _done(t: asyncio.Task) -> None:
+            if not t.cancelled() and t.exception() is None:
+                asyncio.ensure_future(self._auto_finish(rid))
+
+        task.add_done_callback(_done)
+
+    async def _auto_finish(self, run_id: str) -> None:
+        """settings.auto_finish: evolution complete -> finals -> finish (best fitness) -> scripts -> voice -> video."""
+        try:
+            run = self._ensure(run_id)
+            if not getattr(run.settings, "auto_finish", False) or run.status in ("finished", "error"):
+                return
+            if not any(e.type == "lessons_learned" for e in self.logs[run_id].events):
+                return  # stopped / paused / failed, not a completed evolution
+            await self._emit(run_id, "log", {"level": "info", "message":
+                             "Auto: evolution complete — finals, winner by crowd + Jev, then scripts, voice and video "
+                             "(settings.auto_finish)"})
+            if not run.finals.finalist_ids:
+                await self.start_finals(run_id)
+            await self.finish(run_id)
+        except Exception as e:  # noqa: BLE001 - never crash the loop; the human can still finish by hand
+            log.warning("auto finish failed for %s: %s", run_id, e)
 
     async def start(self, run_id: str) -> None:
         run = self._ensure(run_id)
