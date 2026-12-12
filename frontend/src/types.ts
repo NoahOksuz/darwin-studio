@@ -21,6 +21,7 @@ export type JudgeKind =
   | 'room_vote'
   | 'predator_brand'
   | 'predator_truth'
+  | 'jev'
 
 export const SOURCE_LABELS: Record<string, string> = {
   mirofish: 'Simulated crowd (MiroFish)',
@@ -31,6 +32,7 @@ export const SOURCE_LABELS: Record<string, string> = {
   room_vote: 'Room vote (live audience)',
   predator_brand: 'Predator: brand-safety agent (LLM)',
   predator_truth: 'Predator: truth/claims agent (LLM)',
+  jev: 'Jev — independent judge agent (Claude Opus)',
 }
 
 // ---- Research (CONTRACT §8 v2): the ONLY human input is the idea ----
@@ -192,6 +194,8 @@ export interface BreederSettings {
   research: ResearchSetting
   research_queries_per_island: number
   auto_approve_research: boolean
+  /** CONTRACT §11: ensemble = (1-w)*crowd + w*Jev (0.5 = equal weights; 0 = crowd only) */
+  jev_weight?: number
 }
 
 export type AdStatus = 'alive' | 'dead' | 'rescued' | 'vetoed'
@@ -246,9 +250,9 @@ export interface Ad {
   created_at: number
 }
 
-/** Mirrors Ad.primary_fitness in models.py */
+/** Mirrors Ad.primary_fitness in models.py (ensemble of crowd + Jev when Jev has scored the ad) */
 export function primaryFitness(ad: Ad): number {
-  for (const k of ['mirofish', 'local_crowd']) {
+  for (const k of ['ensemble', 'mirofish', 'local_crowd']) {
     if (k in ad.fitness) return ad.fitness[k]
   }
   return 0
@@ -257,6 +261,47 @@ export function primaryFitnessKind(ad: Ad): JudgeKind | null {
   if ('mirofish' in ad.fitness) return 'mirofish'
   if ('local_crowd' in ad.fitness) return 'local_crowd'
   return null
+}
+
+/** CONTRACT §11: the crowd part of the fitness (mirofish or local panel), 0..1, or null if not judged. */
+export function crowdFitness(ad: Ad): number | null {
+  for (const k of ['mirofish', 'local_crowd']) {
+    if (k in ad.fitness) return ad.fitness[k]
+  }
+  return null
+}
+/** CONTRACT §11: Jev's overall score on a 0..10 scale, or null if Jev has not scored the ad. */
+export function jevScore10(ad: Ad): number | null {
+  return 'jev' in ad.fitness ? Math.round(ad.fitness.jev * 100) / 10 : null
+}
+/** mirrors models.ensemble_fitness */
+export function ensembleFitness(crowd: number, jev: number, jevWeight: number): number {
+  const w = Math.max(0, Math.min(1, jevWeight))
+  return Math.round(((1 - w) * crowd + w * jev) * 10000) / 10000
+}
+
+/** CONTRACT §11: Jev's research-gate verdict on the idea + derived brief (event jev_feasibility). */
+export interface JevFeasibility {
+  score: number
+  verdict: 'pass' | 'concerns' | 'rethink'
+  reasons: string[]
+  risks: string[]
+  quote: string
+  model: string
+  cost_usd: number
+}
+
+/** CONTRACT §11: Jev's per-ad verdict (event jev_scored), kept UI-side in RunState.jev */
+export interface JevAdVerdict {
+  ad_id: string
+  island: string
+  generation: number
+  /** 0..10 */
+  score: number
+  metrics: { strategy_fit: number; originality: number; believability: number; claim_risk: number }
+  quote: string
+  model: string
+  seq: number
 }
 
 export type GenerationStatus =
@@ -306,6 +351,8 @@ export interface Run {
   lessons?: Lesson[]
   /** CONTRACT §10: the run's persistent crowd (twin id -> Twin) */
   twins?: Record<string, Twin>
+  /** CONTRACT §11: Jev's research-gate verdict */
+  jev_feasibility?: JevFeasibility | null
   parent_run_id?: string | null
   forked_from_generation?: number | null
   cost_usd_total: number
@@ -318,6 +365,8 @@ export type EventType =
   | 'lessons_learned'
   | 'crowd_assembled'
   | 'twin_reacted'
+  | 'jev_feasibility'
+  | 'jev_scored'
   | 'research_started'
   | 'research_query'
   | 'research_source'
@@ -397,6 +446,7 @@ export const DEFAULT_SETTINGS: BreederSettings = {
   research: 'auto',
   research_queries_per_island: 5,
   auto_approve_research: false,
+  jev_weight: 0.5,
 }
 
 export function emptyDossier(idea = ''): ResearchDossier {

@@ -33,8 +33,9 @@ from backend.crowd import assemble_crowd
 from backend.judges.local_crowd import LocalCrowd
 from backend.lessons import learn, load_prior
 from backend.llm import LLM
+from backend.judges import jev as jev_judge
 from backend.models import (SOURCE_LABELS, Ad, AdStatus, Brief, Finding, IslandProfile, Reaction,
-                            ResearchDossier, Run)
+                            ResearchDossier, Run, crowd_fitness, ensemble_fitness)
 from backend.llm import REWRITE_SCHEMA
 from backend.operators import REWRITE_SYSTEM, make_child, select, tournament_size
 from backend.predators import MOCK_FALLBACK_TAG, screen
@@ -42,7 +43,9 @@ from backend.seeding import island_findings, make_ad, seed_generation
 
 log = logging.getLogger("darwin.evolution")
 
-PACED = {"ad_born", "ad_killed", "ad_scored", "feed_post", "ad_culled"}
+PACED = {"ad_born", "ad_killed", "ad_scored", "feed_post", "ad_culled", "jev_scored"}
+JEV_FEASIBILITY_TIMEOUT_S = 180.0
+JEV_SCORE_TIMEOUT_S = 300.0
 ALIVE = (AdStatus.alive, AdStatus.rescued)
 
 
@@ -59,6 +62,7 @@ class Evolution:
         self.waiting_research = False      # True while paused at the research gate (before gen 0)
         self.researching = False
         self.reactions: dict[str, dict] = {}
+        self.jev: dict[str, dict] = {}       # ad_id -> jev_scored data (Jev's verdict per ad)
         self.local_crowd = LocalCrowd(llm, run.id, self.settings.runs_dir)
         self._mirofish: Any = None
         self._pending_cost = 0.0
@@ -75,6 +79,8 @@ class Evolution:
     def _track(self, ev: Any) -> None:
         if ev.type == "ad_scored":
             self.reactions[ev.data.get("ad_id")] = ev.data.get("reaction") or {}
+        elif ev.type == "jev_scored":
+            self.jev[ev.data.get("ad_id")] = ev.data
 
     async def emit(self, type: str, data: dict) -> Any:
         ev = await self.log.append(type, data)
@@ -154,6 +160,8 @@ class Evolution:
                 if self.run.research is None or not self.research_complete():
                     await self.research()
                 if self.run.research is None or not self.run.research.approved:
+                    if not self._has("jev_feasibility"):  # restart between research_done and the gate
+                        await self.jev_feasibility()
                     await self.await_research_approval()
                 await self.seed()
             else:
@@ -307,7 +315,32 @@ class Evolution:
             await self.flush_cost("research")
         finally:
             self.researching = False
+        if not self._has("jev_feasibility"):
+            await self.jev_feasibility()  # before the research commit: the Verdict node rides along
         await self._commit_research()
+
+    async def jev_feasibility(self) -> None:
+        """Jev's verdict on the idea + derived brief (CONTRACT §11). Never blocks the run: on failure a warning is
+        logged and the research gate opens without it."""
+        try:
+            res = await asyncio.wait_for(jev_judge.feasibility(self.llm, self.run.brief, run_id=self.run.id),
+                                         timeout=JEV_FEASIBILITY_TIMEOUT_S)
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            log.warning("Jev feasibility failed: %s", e)
+            res = None
+        if res is None:
+            await self.emit("log", {"level": "warn", "jev_fallback": True, "message": (
+                "Jev (independent judge agent) could not give a feasibility verdict; continuing without it.")})
+        else:
+            await self.emit("jev_feasibility", res)
+        try:
+            await self.flush_cost("Jev feasibility")
+        except RuntimeError:
+            raise
+        except Exception:  # pragma: no cover
+            pass
 
     async def _emit_dossier(self, d: ResearchDossier, brief: Optional[Brief], t0: float, note: str = "") -> None:
         await self.emit("research_started", {"idea": d.idea, "islands": list(self.run.brief.islands),
@@ -665,9 +698,57 @@ class Evolution:
                                           "fitness": {r.judge_kind: r.score}})
         if missing and judge_kind == "mirofish" and not reactions:
             judge_label, judge_kind = SOURCE_LABELS["local_crowd"], "local_crowd"
+        jev_note = await self._jev_island(g, island, ads)
+        if jev_note:
+            note = (note + "; " if note else "") + jev_note
         await self.emit("judging_done", {"generation": g, "island": island, "judge": judge_label,
                                          "judge_kind": judge_kind, "duration_s": round(time.time() - t0, 2),
                                          "fallback_used": fallback, "note": note})
+
+    async def _jev_island(self, g: int, island: str, ads: list[Ad]) -> str:
+        """Jev scores ALL of the island's crowd-judged ads in ONE call; fitness["jev"] = score/10 and
+        fitness["ensemble"] = (1-w)*crowd + w*jev. On failure: crowd-only fitness + a warning. Returns a note."""
+        targets = [self.run.ads[a.id] for a in ads
+                   if a.id in self.run.ads and crowd_fitness(self.run.ads[a.id].fitness) is not None]
+        if not targets:
+            return ""
+        try:
+            res = await asyncio.wait_for(jev_judge.score_ads(self.llm, self.run.brief, targets, island,
+                                                             run_id=self.run.id, generation=g),
+                                         timeout=JEV_SCORE_TIMEOUT_S)
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            log.warning("Jev scoring failed for %s gen %s: %s", island, g, e)
+            res = None
+        if not res:
+            await self.emit("log", {"level": "warn", "jev_fallback": True, "island": island, "generation": g,
+                                    "message": (f"Jev (independent judge agent) unavailable for {island} gen {g}; "
+                                                "selection uses crowd-only fitness for these ads.")})
+            return "Jev unavailable: crowd-only fitness"
+        model = "mock LLM (offline)" if getattr(self.llm, "is_mock", False) else self.llm.model_for("judge")
+        w = self.run.settings.jev_weight
+        n = 0
+        for ad in targets:
+            r = res.get(ad.id)
+            if not r:
+                continue
+            fit = dict(ad.fitness)
+            jv = round(r["score"] / 10.0, 4)
+            fit["jev"] = jv
+            fit["ensemble"] = ensemble_fitness(crowd_fitness(fit) or 0.0, jv, w)
+            reaction = Reaction(ad_id=ad.id, judge=SOURCE_LABELS["jev"], judge_kind="jev", island=island, score=jv,
+                                metrics={**r["metrics"], "overall": r["score"]}, quote=r["quote"] or None,
+                                persona="Jev", provenance=f"Jev · {model}", simulated=True)
+            await self.emit("jev_scored", {"ad_id": ad.id, "island": island, "generation": g, "score": r["score"],
+                                           "metrics": r["metrics"], "quote": r["quote"], "model": model,
+                                           "jev_weight": w, "reaction": reaction.model_dump(mode="json"),
+                                           "fitness": fit})
+            n += 1
+        if n < len(targets):
+            await self.emit("log", {"level": "warn", "island": island, "generation": g, "message": (
+                f"Jev skipped {len(targets) - n} of {len(targets)} {island} ads; those keep crowd-only fitness.")})
+        return f"Jev scored {n}/{len(targets)}"
 
     async def _twin_reacted(self, ad_id: str, twin_id: str, island: str, score: float, would: str,
                             metrics: dict, quote: str) -> None:
@@ -732,6 +813,16 @@ class Evolution:
         who = f"{ad.island} crowd" if r.get("judge_kind") == "mirofish" else f"{ad.island} panel"
         q = (r.get("quote") or "").strip()
         f = ad.primary_fitness
+        crowd, jv = crowd_fitness(ad.fitness), ad.fitness.get("jev")
+        if crowd is not None and jv is not None:
+            def two(x: float) -> str:
+                t = f"{x:.2f}"
+                return t[1:] if t.startswith("0.") else t
+            jq = str((self.jev.get(ad.id) or {}).get("quote") or "").strip()
+            s = f"crowd {two(crowd)} · Jev {jv * 10:.1f}/10" + (f" — '{jq[:80]}'" if jq else "")
+            if q:
+                s += f" · {who}: '{q[:70]}'"
+            return f"{s} — ensemble fitness {f:.2f} < cutoff {cutoff:.2f}, outcompeted"
         if q:
             return f"{who}: '{q[:90]}' — fitness {f:.2f} < cutoff {cutoff:.2f}, outcompeted"
         return f"outcompeted (fitness {f:.2f} < cutoff {cutoff:.2f})"

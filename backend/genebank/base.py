@@ -52,7 +52,7 @@ INSIGHTS_BY_ISLAND_CYPHER = (
 
 TRANSFER_KEYS = ["emotion", "format", "audience_lens"]  # gene keys whose values transfer across ideas
 GRAPH_NODE_TYPES = ["Idea", "Run", "Lesson", "Finding", "Source", "Competitor", "Ad", "Gene", "Island",
-                    "IslandProfile", "Twin"]
+                    "IslandProfile", "Twin", "Verdict"]
 
 PRIOR_LESSONS_CYPHER = (
     "MATCH (l:Lesson) WHERE l.run_id <> $exclude "
@@ -100,7 +100,44 @@ TWINS_CYPHER = (
     "t.idea_first_seen AS idea_first_seen, t.runs_seen AS runs_seen, t.last_seen AS last_seen, "
     "t.provenance AS provenance, collect(f.fid) AS finding_ids"
 )
-REACTED_EDGES_PER_TWIN = 3  # graph view: at most this many REACTED_TO edges per twin (highest scores first)
+REACTED_EDGES_PER_TWIN = 3
+
+# v5 Jev, the independent judge agent (CONTRACT §11): (Verdict)-[:JUDGES]->(Ad|Idea); v.gap = |crowd - jev/10|
+CROWD_VS_JEV_CYPHER = (
+    "MATCH (v:Verdict)-[:JUDGES]->(a:Ad) WHERE v.kind = 'ad' "
+    "RETURN a.id AS ad_id, a.headline AS headline, a.island AS island, a.generation AS generation, "
+    "a.run_id AS run_id, v.crowd AS crowd, v.score AS jev, v.gap AS gap, v.quote AS jev_quote, a.fate AS fate "
+    "ORDER BY gap DESC LIMIT 25"
+)
+VERDICTS_PER_GRAPH = 0.08  # graph view: at most this share of the node limit is Verdict nodes
+
+
+def verdict_row(run_id: str, kind: str, data: dict[str, Any], fitness: Optional[dict[str, Any]] = None
+                ) -> Optional[dict[str, Any]]:
+    """jev_feasibility / jev_scored event data -> Verdict node row (shared by both banks)."""
+    try:
+        score = round(float(data.get("score") or 0.0), 1)
+    except (TypeError, ValueError):
+        score = 0.0
+    quote = _WS_RE.sub(" ", str(data.get("quote") or "")).strip()[:240]
+    if kind == "feasibility":
+        return {"vid": f"{run_id}:feasibility", "kind": "feasibility", "score": score,
+                "verdict": str(data.get("verdict") or ""), "quote": quote, "run_id": run_id, "ad_id": "",
+                "island": "", "crowd": -1.0, "gap": 0.0, "model": str(data.get("model") or "")}
+    aid = str(data.get("ad_id") or "")
+    if not aid:
+        return None
+    fit = fitness if fitness is not None else (data.get("fitness") or {})
+    crowd = -1.0
+    for k in ("mirofish", "local_crowd"):
+        if k in fit:
+            crowd = round(float(fit[k]), 4)
+            break
+    gap = round(abs(crowd - score / 10.0), 4) if crowd >= 0 else 0.0
+    verdict = "strong" if score >= 7 else ("weak" if score < 4.5 else "ok")
+    return {"vid": f"{run_id}:{aid}:jev", "kind": "ad", "score": score, "verdict": verdict, "quote": quote,
+            "run_id": run_id, "ad_id": aid, "island": str(data.get("island") or ""), "crowd": crowd, "gap": gap,
+            "model": str(data.get("model") or "")}  # graph view: at most this many REACTED_TO edges per twin (highest scores first)
 
 _WS_RE = re.compile(r"\s+")
 _TOK_RE = re.compile(r"[a-z0-9']+")
@@ -284,6 +321,9 @@ def graph_label(ntype: str, p: dict[str, Any]) -> str:
         return f"{p.get('island')} profile"
     if ntype == "Run":
         return str(p.get("id") or "")
+    if ntype == "Verdict":
+        what = "idea" if p.get("kind") == "feasibility" else "ad"
+        return _short(f"Jev {p.get('score')}/10 ({what}): {p.get('quote') or p.get('verdict') or ''}", 70)
     if ntype == "Twin":
         bits = ", ".join(x for x in (str(p.get("name") or "twin"), str(p.get("age_band") or "")) if x)
         seg = _short(p.get("segment"), 30)

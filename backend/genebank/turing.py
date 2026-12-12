@@ -34,7 +34,7 @@ import threading
 import time
 from typing import Any, Iterable, Optional
 
-from backend.genebank.base import (CROSS_IDEA_GENES_CYPHER, CROSS_IDEA_STATS_CYPHER, INSIGHTS_BY_ISLAND_CYPHER,
+from backend.genebank.base import (CROWD_VS_JEV_CYPHER, VERDICTS_PER_GRAPH, verdict_row, CROSS_IDEA_GENES_CYPHER, CROSS_IDEA_STATS_CYPHER, INSIGHTS_BY_ISLAND_CYPHER,
                                    LESSONS_BY_ISLAND_CYPHER, PRIOR_INSIGHTS_CYPHER, PRIOR_LESSONS_CYPHER,
                                    TRANSFER_KEYS, TWIN_MEMORY_CYPHER, TWINS_CYPHER, WINNING_INSIGHTS_CYPHER,
                                    cross_stats_from_rows, graph_label, graph_payload, graph_props, pick_reacted,
@@ -323,6 +323,10 @@ NAMED_QUERIES: dict[str, dict[str, Any]] = {
         "title": "Crowd twins that judged ads in 2+ runs: average score per idea (simulated people)",
         "cypher": TWIN_MEMORY_CYPHER,
     },
+    "crowd_vs_jev": {
+        "title": "Where the simulated crowd and Jev (independent judge agent) disagree most",
+        "cypher": CROWD_VS_JEV_CYPHER,
+    },
 }
 
 
@@ -361,6 +365,9 @@ class _RunState:
         self.twin_reacts: dict[tuple[str, str], dict[str, Any]] = {}
         self.written_twins: dict[str, tuple] = {}
         self.written_reacts: set[tuple[str, str]] = set()
+        # v5 Jev verdicts (CONTRACT §11): vid -> verdict_row
+        self.verdicts: dict[str, dict[str, Any]] = {}
+        self.written_verdicts: dict[str, tuple] = {}
 
     # ---- events ---------------------------------------------------------- #
     def apply(self, ev: Event) -> bool:
@@ -396,6 +403,20 @@ class _RunState:
                                                 "would": _s(d.get("would")), "run_id": self.run_id}
         elif t == "prior_lessons_loaded":
             self.add_lessons(d.get("lessons") or [], ts=ev.ts, recalled=True)
+        elif t == "jev_feasibility":
+            row = verdict_row(self.run_id, "feasibility", d)
+            if row:
+                self.verdicts[row["vid"]] = row
+        elif t == "jev_scored":
+            ad_id = _s(d.get("ad_id"))
+            ad = self.ads.get(ad_id)
+            if ad is not None:
+                fit = dict(ad.get("fitness") or {})
+                fit.update({k: _f(v) for k, v in (d.get("fitness") or {}).items()})
+                ad["fitness"] = fit
+            row = verdict_row(self.run_id, "ad", d)
+            if row:
+                self.verdicts[row["vid"]] = row
         elif t == "research_started":
             self.research["idea"] = _s(d.get("idea")) or self.research["idea"] or _s(self.meta.get("idea"))
             self.research["provider"] = _s(d.get("provider")) or self.research["provider"]
@@ -652,7 +673,7 @@ class _RunState:
     @staticmethod
     def primary_fitness(ad: dict) -> float:
         fit = ad.get("fitness") or {}
-        for k in ("mirofish", "local_crowd"):
+        for k in ("ensemble", "mirofish", "local_crowd"):
             if k in fit:
                 return _f(fit[k])
         return 0.0
@@ -772,7 +793,9 @@ class TuringGeneBank:
             "lesson", "lesson_foreign", "learned", "recalled", "lesson_about", "evidenced_by", "about_gene", "used_lesson",
             # v4 crowd twins
             "twin", "lives_in", "derived_from", "assembled", "reacted_to",
-            "_sigs", "_lessons", "_recalled", "_twins", "_reacts")}
+            # v5 Jev verdicts
+            "verdict", "judges_ad", "judges_idea",
+            "_sigs", "_lessons", "_recalled", "_twins", "_reacts", "_verdicts")}
         rid = st.run_id
         m = st.meta
         meta_sig = _meta_sig(m)
@@ -867,6 +890,18 @@ class TuringGeneBank:
             if k not in st.written_reacts:
                 p["reacted_to"].append(dict(r))
                 p["_reacts"].append(k)
+        idea_txt = (st.research.get("idea") or _s(m.get("idea"))).strip()
+        for vid, v in st.verdicts.items():
+            sig = tuple(sorted(v.items()))
+            if st.written_verdicts.get(vid) == sig:
+                continue
+            p["verdict"].append(dict(v))
+            p["_verdicts"].append((vid, sig))
+            if v["kind"] == "feasibility":
+                if idea_txt:
+                    p["judges_idea"].append({"a": vid, "b": idea_iid(idea_txt)})
+            elif v["ad_id"]:
+                p["judges_ad"].append({"a": vid, "b": v["ad_id"]})
         for g in sorted(gens):
             p["generation"].append({"gid": f"{rid}:{g}", "run_id": rid, "generation": g})
             p["in_run"].append({"a": f"{rid}:{g}", "b": rid})
@@ -1025,6 +1060,8 @@ class TuringGeneBank:
         for tid, sig in p.get("_twins") or []:
             st.written_twins[tid] = sig
         st.written_reacts.update(p.get("_reacts") or [])
+        for vid, sig in p.get("_verdicts") or []:
+            st.written_verdicts[vid] = sig
 
     def _write(self, p: dict[str, list]) -> str:
         """Must hold _db_lock. One change: nodes, COMMIT, edges, CHANGE SUBMIT. Returns HEAD hash."""
@@ -1080,6 +1117,9 @@ class TuringGeneBank:
                  "n.interests = r.interests, n.values = r.values, n.provenance = r.provenance, "
                  "n.runs_seen = r.runs_seen, n.created_run_id = r.created_run_id, "
                  "n.idea_first_seen = r.idea_first_seen, n.last_seen = r.last_seen", p["twin"])
+            B(c, "UNWIND $rows AS r MERGE (n:Verdict {vid: r.vid}) SET n.kind = r.kind, n.score = r.score, "
+                 "n.verdict = r.verdict, n.quote = r.quote, n.run_id = r.run_id, n.ad_id = r.ad_id, "
+                 "n.island = r.island, n.crowd = r.crowd, n.gap = r.gap, n.model = r.model", p["verdict"])
             if self._pending_commit_props:
                 B(c, "UNWIND $rows AS r MATCH (n:Generation {gid: r.gid}) SET n.commit = r.commit",
                   self._pending_commit_props)
@@ -1120,6 +1160,9 @@ class TuringGeneBank:
                 ("assembled", "Run", "id", "Twin", "tid", "ASSEMBLED", ""),
                 ("reacted_to", "Twin", "tid", "Ad", "id", "REACTED_TO",
                  "SET e.score = r.score, e.would = r.would, e.run_id = r.run_id"),
+                # v5 Jev verdicts
+                ("judges_ad", "Verdict", "vid", "Ad", "id", "JUDGES", ""),
+                ("judges_idea", "Verdict", "vid", "Idea", "iid", "JUDGES", ""),
             ]
             for key, la, pa, lb, pb, et, extra in E:
                 if p.get(key):
@@ -1321,7 +1364,7 @@ class TuringGeneBank:
     # (label, key property) of every node type the graph view shows
     GRAPH_KEYS = {"Idea": "iid", "Run": "id", "Lesson": "lid", "Finding": "fid", "Source": "sid",
                   "Competitor": "cid", "Ad": "id", "Gene": "gid", "Island": "name", "IslandProfile": "pid",
-                  "Twin": "tid"}
+                  "Twin": "tid", "Verdict": "vid"}
     # (from label, edge type, to label) pairs fetched among the selected nodes
     GRAPH_EDGES = [
         ("Run", "EXPLORES", "Idea"), ("Run", "LEARNED", "Lesson"), ("Run", "RECALLED", "Lesson"),
@@ -1332,6 +1375,7 @@ class TuringGeneBank:
         ("Finding", "CITES", "Source"), ("Finding", "ABOUT", "Island"), ("IslandProfile", "ABOUT", "Island"),
         ("Competitor", "ACTIVE_IN", "Island"),
         ("Twin", "LIVES_IN", "Island"), ("Twin", "DERIVED_FROM", "Finding"), ("Run", "ASSEMBLED", "Twin"),
+        ("Verdict", "JUDGES", "Ad"), ("Verdict", "JUDGES", "Idea"),
     ]
 
     async def graph(self, scope: str = "all", run_id: Optional[str] = None, limit: int = 400) -> dict[str, Any]:
@@ -1444,6 +1488,14 @@ class TuringGeneBank:
             add("Twin", t, budget=max(10, int(L * (0.12 if scope == "run" else 0.08))))
         # genes of the selected ads: transferable keys + the most shared values first; plus lesson genes
         ad_ids = [n["props"]["id"] for n in nodes.values() if n["type"] == "Ad"]
+        # v5 Jev verdicts: feasibility verdicts of the runs, then verdicts on shown ads (biggest crowd/Jev gap first)
+        vrows = [r.get("p") or {} for r in q("MATCH (n:Verdict) WHERE n.run_id IN $runs RETURN properties(n) AS p", rp)]
+        shown = set(ad_ids)
+        vrows = [v for v in vrows if v.get("kind") == "feasibility"] + sorted(
+            (v for v in vrows if v.get("kind") == "ad" and v.get("ad_id") in shown),
+            key=lambda v: (-_f(v.get("gap")), _s(v.get("vid"))))
+        for v in vrows:
+            add("Verdict", v, budget=max(4, int(L * VERDICTS_PER_GRAPH)))
         if lesson_ids:
             for r in q("MATCH (l:Lesson)-[:ABOUT_GENE]->(n:Gene) WHERE l.lid IN $ids RETURN DISTINCT properties(n) AS p",
                        {"ids": lesson_ids}):

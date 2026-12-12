@@ -449,6 +449,8 @@ class RunManager:
         new = BreederSettings.model_validate({**cur, **partial})
         if "selection_pressure" in partial:
             new.selection_pressure = max(0.0, min(1.0, new.selection_pressure))
+        if "jev_weight" in partial:
+            new.jev_weight = max(0.0, min(1.0, new.jev_weight))
         changed = {k: v for k, v in new.model_dump().items() if cur.get(k) != v}
         await self._emit(run_id, "human_set_pressure", {"settings": new.model_dump(mode="json"), "changed": changed,
                                                          "reason": reason or ""})

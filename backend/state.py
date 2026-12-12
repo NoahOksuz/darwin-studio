@@ -11,6 +11,8 @@ The reducer MUTATES `run` in place and returns it (cheap; the live backend keeps
 | crowd_assembled       | run.twins[t.id] = t for each Twin in data.twins (the island's persistent crowd;     |
 |                       |   reused/new are display only)                                                     |
 | twin_reacted          | no-op (per-twin reaction; the aggregated Reaction arrives with ad_scored)          |
+| jev_feasibility       | run.jev_feasibility = JevFeasibility(data) (Jev's research-gate verdict)           |
+| jev_scored            | ad.fitness.update(data.fitness) (full map incl. jev = score/10 and ensemble)       |
 | run_forked            | parent_run_id=data.parent_run_id; forked_from_generation=data.from_generation      |
 | research_started      | run.research = ResearchDossier(idea=data.idea, provider=data.provider) (fresh: a    |
 |                       |   restarted research phase replaces the old dossier); run.status="researching"     |
@@ -40,7 +42,8 @@ The reducer MUTATES `run` in place and returns it (cheap; the live backend keeps
 |                       |   cause_of_death="Vetoed by breeder: <reason>"                                     |
 | human_rescue          | ad.status=rescued; killed_by=None; cause_of_death=None                             |
 | human_lock_gene       | brief.locked_genes[gene]=value (value null -> remove key)                          |
-| human_set_pressure    | settings = data.settings (full BreederSettings)                                    |
+| human_set_pressure    | settings = data.settings (full BreederSettings); if jev_weight changed: every ad of |
+|                       |   current_generation with jev + crowd fitness gets ensemble recomputed            |
 | human_approve         | generations[g].status="approved"; run.status="running" (if it was awaiting)        |
 | selection_done        | no-op (informational)                                                              |
 | ad_culled             | ad.status=dead; killed_by=selection; cause_of_death                                 |
@@ -62,7 +65,8 @@ import logging
 from typing import Iterable, Optional
 
 from backend.models import (Ad, AdStatus, Asset, BreederSettings, Brief, Competitor, Event, Finals, Finding,
-                            Generation, IslandProfile, Lesson, ResearchDossier, Run, Source, Twin)
+                            Generation, IslandProfile, JevFeasibility, Lesson, ResearchDossier, Run, Source, Twin,
+                            crowd_fitness, ensemble_fitness)
 
 log = logging.getLogger("darwin.state")
 
@@ -125,6 +129,13 @@ def _apply(run: Run, ev: Event) -> None:
             run.twins[tw.id] = tw
     elif t == "twin_reacted":
         pass
+    elif t == "jev_feasibility":
+        run.jev_feasibility = JevFeasibility.model_validate({k: v for k, v in d.items()
+                                                             if k in JevFeasibility.model_fields})
+    elif t == "jev_scored":
+        ad = run.ads.get(d.get("ad_id"))
+        if ad:
+            ad.fitness.update({k: float(v) for k, v in (d.get("fitness") or {}).items()})
     elif t == "run_forked":
         run.parent_run_id = d.get("parent_run_id")
         run.forked_from_generation = d.get("from_generation")
@@ -226,7 +237,13 @@ def _apply(run: Run, ev: Event) -> None:
                 run.brief.locked_genes[gene] = str(value)
     elif t == "human_set_pressure":
         if d.get("settings"):
+            old_w = run.settings.jev_weight
             run.settings = BreederSettings.model_validate(d["settings"])
+            if run.settings.jev_weight != old_w:
+                for ad in run.ads.values():
+                    c = crowd_fitness(ad.fitness)
+                    if ad.generation == run.current_generation and c is not None and "jev" in ad.fitness:
+                        ad.fitness["ensemble"] = ensemble_fitness(c, ad.fitness["jev"], run.settings.jev_weight)
     elif t == "human_approve":
         if d.get("generation") is not None:
             _gen(run, int(d["generation"])).status = "approved"

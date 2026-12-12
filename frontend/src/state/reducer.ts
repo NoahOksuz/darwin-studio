@@ -9,13 +9,15 @@ import type {
   CrossIdeaStats,
   Generation,
   GenerationStatus,
+  JevAdVerdict,
+  JevFeasibility,
   Lesson,
   Reaction,
   ResearchDossier,
   RunStatus,
   Twin,
 } from '../types'
-import { DEFAULT_BRIEF, DEFAULT_SETTINGS, EMPTY_FINALS, emptyDossier } from '../types'
+import { DEFAULT_BRIEF, DEFAULT_SETTINGS, EMPTY_FINALS, emptyDossier, ensembleFitness } from '../types'
 
 /** UI-only: live progress of one research query (research_started plan + research_query updates). */
 export interface ResearchQuery {
@@ -156,6 +158,10 @@ export interface RunState {
   crowdInfo: Record<string, { reused: number; new: number; seq: number }>
   /** per ad: twin_reacted counts ("11 would buy · 5 would share · 4 ignored") */
   twinVotes: Record<string, { buy: number; share: number; ignore: number }>
+  /** CONTRACT §11: Jev's research-gate verdict (jev_feasibility) — mirrors Run.jev_feasibility */
+  jev_feasibility: JevFeasibility | null
+  /** CONTRACT §11 (UI-only): Jev's per-ad verdicts (jev_scored), ad id -> verdict */
+  jev: Record<string, JevAdVerdict>
 }
 
 export function initialState(runId = ''): RunState {
@@ -203,6 +209,8 @@ export function initialState(runId = ''): RunState {
     twins: {},
     crowdInfo: {},
     twinVotes: {},
+    jev_feasibility: null,
+    jev: {},
   }
 }
 
@@ -323,6 +331,7 @@ export function reduce(prev: RunState, ev: Event): RunState {
       if (Array.isArray(run.prior_lessons) && run.prior_lessons.length) s.prior_lessons = lessonList(run.prior_lessons)
       if (Array.isArray(run.lessons) && run.lessons.length) s.lessons = lessonList(run.lessons)
       if (run.twins && typeof run.twins === 'object' && Object.keys(run.twins).length) s.twins = { ...s.twins, ...run.twins }
+      if (run.jev_feasibility && typeof run.jev_feasibility === 'object') s.jev_feasibility = run.jev_feasibility
       break
     }
     // ---------------------------------------------------------------- persistent crowd twins (CONTRACT §10 v4)
@@ -342,6 +351,46 @@ export function reduce(prev: RunState, ev: Event): RunState {
       const w = d.would === 'buy' || d.would === 'share' ? d.would : 'ignore'
       const cur = s.twinVotes[adId] ?? { buy: 0, share: 0, ignore: 0 }
       s = { ...s, twinVotes: { ...s.twinVotes, [adId]: { ...cur, [w]: cur[w as 'buy' | 'share' | 'ignore'] + 1 } } }
+      break
+    }
+    // ---------------------------------------------------------------- Jev, independent judge agent (CONTRACT §11)
+    case 'jev_feasibility': {
+      const v = d.verdict === 'pass' || d.verdict === 'rethink' ? d.verdict : 'concerns'
+      s = {
+        ...s,
+        jev_feasibility: {
+          score: Number(d.score ?? 0),
+          verdict: v,
+          reasons: Array.isArray(d.reasons) ? d.reasons.map(String) : [],
+          risks: Array.isArray(d.risks) ? d.risks.map(String) : [],
+          quote: String(d.quote ?? ''),
+          model: String(d.model ?? ''),
+          cost_usd: Number(d.cost_usd ?? 0),
+        },
+      }
+      break
+    }
+    case 'jev_scored': {
+      const adId = String(d.ad_id ?? '')
+      const ad = s.ads[adId]
+      if (ad) s = { ...s, ads: patchAd(s, adId, { fitness: { ...ad.fitness, ...(d.fitness ?? {}) } }) }
+      const m = d.metrics ?? {}
+      const verdict: JevAdVerdict = {
+        ad_id: adId,
+        island: String(d.island ?? ad?.island ?? ''),
+        generation: Number(d.generation ?? ad?.generation ?? s.current_generation),
+        score: Number(d.score ?? 0),
+        metrics: {
+          strategy_fit: Number(m.strategy_fit ?? 0),
+          originality: Number(m.originality ?? 0),
+          believability: Number(m.believability ?? 0),
+          claim_risk: Number(m.claim_risk ?? 0),
+        },
+        quote: String(d.quote ?? ''),
+        model: String(d.model ?? ''),
+        seq: ev.seq,
+      }
+      s = { ...s, jev: { ...s.jev, [adId]: verdict }, phase: 'Jev judging' }
       break
     }
     // ---------------------------------------------------------------- cross-idea memory (CONTRACT §9 v3)
@@ -665,10 +714,23 @@ export function reduce(prev: RunState, ev: Event): RunState {
       const desc = Object.entries(changed)
         .map(([k, v]) => `${k} → ${typeof v === 'number' ? Math.round(v * 100) / 100 : String(v)}`)
         .join(', ')
+      const oldW = s.settings.jev_weight ?? 0.5
       s = {
         ...s,
         settings: { ...s.settings, ...(d.settings ?? {}) },
         humanLog: human(s, ev, `Settings: ${desc || 'updated'}`),
+      }
+      const newW = s.settings.jev_weight ?? 0.5
+      if (newW !== oldW) {
+        // mirrors state.py: re-weigh the ensemble of the current generation's Jev-scored ads
+        const ads = { ...s.ads }
+        for (const [id, a] of Object.entries(ads)) {
+          const crowd = 'mirofish' in a.fitness ? a.fitness.mirofish : 'local_crowd' in a.fitness ? a.fitness.local_crowd : null
+          if (a.generation === s.current_generation && crowd !== null && 'jev' in a.fitness) {
+            ads[id] = { ...a, fitness: { ...a.fitness, ensemble: ensembleFitness(crowd, a.fitness.jev, newW) } }
+          }
+        }
+        s = { ...s, ads }
       }
       break
     }

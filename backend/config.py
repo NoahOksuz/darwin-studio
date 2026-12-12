@@ -69,6 +69,7 @@ class Settings:
     fal_budget_usd: float
     firecrawl_key_present: bool
     demo_pacing: float            # seconds slept after visual events (0 = as fast as possible)
+    llm_model_judge: str = "claude-opus-5-5"  # Jev, the independent judge agent (never breeds)
     llm_budget_usd: float = 10.0  # per-run LLM spend cap (0 = no cap); the run stops when it is crossed
     extra: dict = field(default_factory=dict)
 
@@ -82,6 +83,7 @@ class Settings:
             "llm": "mock" if self.mock_mode else "anthropic",
             "llm_model_fast": self.llm_model_fast,
             "llm_model_smart": self.llm_model_smart,
+            "llm_model_judge": self.llm_model_judge,
             "fal": self.fal_key_present,
             "mirofish": bool(self.mirofish_url),
             "firecrawl": self.firecrawl_key_present,
@@ -125,6 +127,7 @@ def load_settings() -> Settings:
         turing_dir=Path(_env("TURINGDB_DIR") or (REPO_ROOT / ".turingdb")),
         llm_model_fast=_env("LLM_MODEL_FAST") or "claude-haiku-5-5",
         llm_model_smart=_env("LLM_MODEL_SMART") or "claude-sonnet-5-5",
+        llm_model_judge=_env("LLM_MODEL_JUDGE") or "claude-opus-5-5",
         llm_max_concurrency=max(1, _int("LLM_MAX_CONCURRENCY", 16)),
         llm_key_present=key_present,
         llm_mode=llm_mode,

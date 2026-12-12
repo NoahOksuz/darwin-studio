@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import fixture from '../dev/fixture.jsonl?raw'
 import type { Event } from '../types'
+import { DEFAULT_SETTINGS, crowdFitness, jevScore10, primaryFitness } from '../types'
 import { initialState, lessonsUsedBy, reduce, reduceAll } from './reducer'
 
 const events: Event[] = fixture
@@ -246,5 +247,46 @@ describe('persistent crowd twins (CONTRACT §10 v4)', () => {
     expect(s.crowdInfo.UK).toMatchObject({ reused: 1, new: 1, seq: 1 })
     expect(s.crowdInfo.Japan).toMatchObject({ reused: 0, new: 1 })
     expect(s.twinVotes.ad_1).toEqual({ buy: 1, share: 1, ignore: 1 })
+  })
+})
+
+describe('Jev, the independent judge agent (CONTRACT §11)', () => {
+  const mk = (seq: number, type: string, data: Record<string, unknown>): Event =>
+    ({ seq, ts: seq, run_id: 'run_j', type, data }) as unknown as Event
+  const genome = { hook: 'h', angle: 'a', emotion: 'e', format: 'f', visual_motif: 'v', claim: 'c', cta: 't', audience_lens: 'l' }
+  const ad = (id: string) => ({
+    id, run_id: 'run_j', generation: 0, island: 'UK', parents: [], origin: 'seed', mutated_genes: [], inspired_by: [],
+    genome, headline: 'H', script: 'S', species_name: 'X', status: 'alive', fitness: {}, assets: [], cost_usd: 0, created_at: 0,
+  })
+  const base = [
+    mk(0, 'run_started', { run: { id: 'run_j' } }),
+    mk(1, 'jev_feasibility', { score: 7.4, verdict: 'pass', reasons: ['a', 'b'], risks: ['r'], quote: 'Worth it.', model: 'claude-opus-5-5', cost_usd: 0.01 }),
+    mk(2, 'generation_started', { generation: 0, phase: 'seed' }),
+    mk(3, 'ad_born', { ad: ad('ad_1') }),
+    mk(4, 'ad_scored', { ad_id: 'ad_1', reaction: null, fitness: { local_crowd: 0.4 } }),
+    mk(5, 'jev_scored', {
+      ad_id: 'ad_1', island: 'UK', generation: 0, score: 8, quote: 'Sharp.', model: 'claude-opus-5-5',
+      metrics: { strategy_fit: 8, originality: 7, believability: 9, claim_risk: 9 },
+      fitness: { local_crowd: 0.4, jev: 0.8, ensemble: 0.6 },
+    }),
+  ]
+
+  it('stores the feasibility verdict and per-ad verdicts; ensemble becomes the primary fitness', () => {
+    const s = reduceAll(base)
+    expect(s.jev_feasibility).toMatchObject({ score: 7.4, verdict: 'pass', quote: 'Worth it.' })
+    expect(s.ads.ad_1.fitness).toEqual({ local_crowd: 0.4, jev: 0.8, ensemble: 0.6 })
+    expect(primaryFitness(s.ads.ad_1)).toBe(0.6)
+    expect(crowdFitness(s.ads.ad_1)).toBe(0.4)
+    expect(jevScore10(s.ads.ad_1)).toBe(8)
+    expect(s.jev.ad_1).toMatchObject({ score: 8, quote: 'Sharp.', metrics: { claim_risk: 9 } })
+  })
+
+  it('re-weighs the current generation when jev_weight changes (mirrors state.py)', () => {
+    const s = reduceAll([
+      ...base,
+      mk(6, 'human_set_pressure', { settings: { ...DEFAULT_SETTINGS, jev_weight: 1 }, changed: { jev_weight: 1 }, reason: '' }),
+    ])
+    expect(s.settings.jev_weight).toBe(1)
+    expect(s.ads.ad_1.fitness.ensemble).toBe(0.8)
   })
 })

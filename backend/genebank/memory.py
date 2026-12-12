@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 from backend.config import get_settings
-from backend.genebank.base import (CROSS_IDEA_GENES_CYPHER, INSIGHTS_BY_ISLAND_CYPHER, LESSONS_BY_ISLAND_CYPHER,
+from backend.genebank.base import (CROSS_IDEA_GENES_CYPHER, CROWD_VS_JEV_CYPHER, VERDICTS_PER_GRAPH, verdict_row, INSIGHTS_BY_ISLAND_CYPHER, LESSONS_BY_ISLAND_CYPHER,
                                    TRANSFER_KEYS, TWIN_MEMORY_CYPHER, WINNING_INSIGHTS_CYPHER, cross_stats_from_rows,
                                    graph_label, graph_payload, graph_props, norm_gene_value, pick_reacted,
                                    rank_lessons, rank_twins, twin_from_row)
@@ -42,7 +42,17 @@ NAMED_QUERIES = {
     "lessons_by_island": LESSONS_BY_ISLAND_CYPHER,
     "cross_idea_genes": CROSS_IDEA_GENES_CYPHER,
     "twin_memory": TWIN_MEMORY_CYPHER,
+    "crowd_vs_jev": CROWD_VS_JEV_CYPHER,
 }
+
+
+def _fit(a: dict) -> float:
+    """Graph/ranking fitness of a stored ad: ensemble (crowd + Jev) when present, else crowd, else max."""
+    f = a.get("fitness") or {}
+    for k in ("ensemble", "mirofish", "local_crowd"):
+        if k in f:
+            return float(f[k])
+    return max(f.values(), default=0.0)
 
 
 _RESEARCH_EVENTS = {"research_started", "research_source", "research_finding", "research_competitor",
@@ -66,6 +76,8 @@ class MemoryGeneBank:
         self.data.setdefault("twins", {})           # tid -> Twin dict
         self.data.setdefault("assembled", {})       # run_id -> [tid]
         self.data.setdefault("twin_reactions", {})  # tid -> {ad_id: [run_id, score, would]}
+        # v5 Jev verdicts (CONTRACT §11): vid -> verdict_row (+ "idea" for feasibility verdicts)
+        self.data.setdefault("verdicts", {})
         self._dirty = False
 
     # ------------------------------------------------------------------ persistence
@@ -172,6 +184,20 @@ class MemoryGeneBank:
                 ad = self.data["ads"].get(self._key(ev.run_id, d.get("ad_id")))
                 if ad:
                     ad["fitness"].update(d.get("fitness") or {})
+            elif t == "jev_feasibility":
+                row = verdict_row(ev.run_id, "feasibility", d)
+                if row:
+                    row["idea"] = str((self.data["runs"].get(ev.run_id) or {}).get("idea") or "")
+                    self.data["verdicts"][row["vid"]] = row
+                    self._dirty = True
+            elif t == "jev_scored":
+                ad = self.data["ads"].get(self._key(ev.run_id, d.get("ad_id")))
+                if ad:
+                    ad["fitness"].update(d.get("fitness") or {})
+                row = verdict_row(ev.run_id, "ad", d)
+                if row:
+                    self.data["verdicts"][row["vid"]] = row
+                    self._dirty = True
             elif t in ("ad_killed", "ad_culled"):
                 ad = self.data["ads"].get(self._key(ev.run_id, d.get("ad_id")))
                 if ad:
@@ -388,13 +414,12 @@ class MemoryGeneBank:
             add("Lesson", l["lid"], {k: v for k, v in l.items() if k != "evidence_ad_ids"}, budget=max(10, int(L * 0.18)))
         fate_rank = {"win": 0, None: 1, "loss": 2}
         ads = [a for a in self.data["ads"].values() if a["run_id"] in rset]
-        ads.sort(key=lambda a: (fate_rank.get(a.get("fate"), 1), -max((a.get("fitness") or {}).values(), default=0),
-                                -int(a.get("generation") or 0)))
+        ads.sort(key=lambda a: (fate_rank.get(a.get("fate"), 1), -_fit(a), -int(a.get("generation") or 0)))
         lesson_ev = {aid for l in lessons for aid in l.get("evidence_ad_ids") or []}
         for a in ads:
             if a.get("fate") == "win" or a["id"] in lesson_ev or scope == "run":
                 props = {k: v for k, v in a.items() if k not in ("genome",)}
-                props["fitness"] = max((a.get("fitness") or {}).values(), default=0.0)
+                props["fitness"] = _fit(a)
                 add("Ad", a["id"], props, budget=max(10, int(L * (0.35 if scope == "run" else 0.28))))
         for rid in runs:
             rs = self.data["research"].get(rid) or {}
@@ -450,6 +475,20 @@ class MemoryGeneBank:
         for r in pick_reacted(rrows):
             edges.append({"source": f"Twin:{r['twin']}", "target": f"Ad:{r['ad']}", "type": "REACTED_TO",
                           "props": {"score": r["score"], "would": r["would"], "run_id": r["run_id"]}})
+        # v5 Jev verdicts: the runs' feasibility verdicts, then verdicts on shown ads (biggest crowd/Jev gap first)
+        vbudget = max(4, int(L * VERDICTS_PER_GRAPH))
+        vs = [v for v in self.data["verdicts"].values() if v.get("run_id") in rset]
+        vs = [v for v in vs if v.get("kind") == "feasibility"] + sorted(
+            (v for v in vs if v.get("kind") == "ad" and v.get("ad_id") in shown_ads),
+            key=lambda v: (-float(v.get("gap") or 0.0), str(v.get("vid"))))
+        for v in vs:
+            nid = add("Verdict", v["vid"], v, budget=vbudget)
+            if not nid:
+                continue
+            if v.get("kind") == "feasibility" and v.get("idea"):
+                edge(nid, f"Idea:{idea_iid(v['idea'])}", "JUDGES")
+            elif v.get("ad_id"):
+                edge(nid, f"Ad:{v['ad_id']}", "JUDGES")
         # genes: lesson genes, then the selected ads' genes (transferable keys first, most shared first)
         for l in lessons:
             if l.get("gene_key") and l.get("gene_value") and f"Lesson:{l['lid']}" in nodes:
@@ -830,6 +869,17 @@ class MemoryGeneBank:
         elif name == "twin_memory":
             rows = self._twin_memory_rows()
             q = NAMED_QUERIES["twin_memory"]
+        elif name == "crowd_vs_jev":
+            for v in self.data["verdicts"].values():
+                if v.get("kind") != "ad" or float(v.get("crowd", -1)) < 0:
+                    continue
+                a = self.data["ads"].get(self._key(v["run_id"], v["ad_id"])) or {}
+                rows.append({"ad_id": v["ad_id"], "headline": a.get("headline", ""), "island": v.get("island") or a.get("island", ""),
+                             "generation": a.get("generation"), "run_id": v["run_id"], "crowd": v["crowd"],
+                             "jev": v["score"], "gap": v["gap"], "jev_quote": v.get("quote", ""), "fate": a.get("fate")})
+            rows.sort(key=lambda r: (-float(r["gap"] or 0.0), r["ad_id"]))
+            rows = rows[:25]
+            q = NAMED_QUERIES["crowd_vs_jev"]
         elif name == "cross_idea_genes":
             ideas_by_run = {rid: (m.get("idea") or "") for rid, m in self._graph_runs().items()}
             agg: dict[tuple, dict[str, Any]] = {}

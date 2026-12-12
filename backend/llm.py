@@ -12,7 +12,8 @@
   prompt: every task gets structured inputs through `context`.
 
 Tasks: seed, crossover, mutate, predator_brand, predator_truth, crowd, autopsy, personas,
-research_plan, research_extract, research_synthesis (backend/research.py).
+research_plan, research_extract, research_synthesis (backend/research.py), jev_feasibility, jev_ad
+(backend/judges/jev.py; tier "judge" = LLM_MODEL_JUDGE, default claude-opus-5-5).
 AnthropicLLM.web_search() wraps the server-side web search tool for the research agent.
 """
 from __future__ import annotations
@@ -188,6 +189,8 @@ class LLM:
 
     def model_for(self, tier: str) -> str:
         s = get_settings()
+        if tier == "judge":  # Jev: a different model from the breeders ("never grades its own work")
+            return getattr(s, "llm_model_judge", "") or "claude-opus-5-5"
         return s.llm_model_smart if tier == "smart" else s.llm_model_fast
 
 
@@ -224,7 +227,7 @@ class AnthropicLLM(LLM):
                     resp = await self.client.messages.create(
                         model=model,
                         max_tokens=8000 if task in ("crowd", "seed", "personas", "twins", "research_plan", "research_extract",
-                                                          "research_synthesis", "lessons") else 3000,
+                                                          "research_synthesis", "lessons", "jev_ad") else 3000,
                         system=system,
                         messages=[{"role": "user", "content": user}],
                         output_config={
@@ -879,6 +882,72 @@ class MockLLM(LLM):
                         "appeal": appeal, "believability": believ, "clarity": clarity, "brand_fit": fit,
                         "intent": intent, "would": would, "reason": reason})
         return {"reactions": out}
+
+    # -- Jev, the independent judge agent (backend/judges/jev.py) --------------------
+    _JEV_CLICHES = ("cozy", "cosy", "festive", "holiday magic", "warm hug", "perfect", "ultimate", "like never before",
+                    "game changer", "game-changer", "best", "world's", "unforgettable", "treat yourself", "indulge")
+
+    def _t_jev_feasibility(self, ctx: dict) -> dict:
+        brief = ctx.get("brief") or {}
+        idea = str(brief.get("idea") or "")
+        r = _rng("jev_feasibility", idea, brief.get("product"), tuple(brief.get("islands") or []))
+        rules = len(brief.get("brand_rules") or [])
+        base = 6.2 + 0.25 * min(rules, 4) + r.uniform(-0.8, 1.2)
+        if len(idea.split()) < 4:
+            base -= 1.5
+        score = round(max(0.0, min(10.0, base)), 1)
+        verdict = "pass" if score >= 7.0 else ("concerns" if score >= 4.5 else "rethink")
+        product = str(brief.get("product") or "the product")[:60]
+        reasons = [f"Clear, single product to sell: {product}.",
+                   r.choice(["Seasonal timing gives the ads a natural hook.",
+                             "The markets differ enough to make island-specific evolution worthwhile.",
+                             "The brief leaves room for several distinct creative angles."]),
+                   r.choice(["Category is crowded; differentiation must come from craft and place, not price.",
+                             "Brand rules are tight, which keeps the predators honest."])][: 2 + (score >= 6)]
+        risks = [r.choice(["Generic seasonal clichés will be the easy, losing path.",
+                           "Taste and quality claims must stay modest: no superlatives.",
+                           "Japan may punish hard-sell copy that the US rewards."])]
+        if verdict != "pass":
+            risks.append("The idea is thin on a reason to choose this brand over the incumbents.")
+        quote = {"pass": f"Worth breeding — {product} has a real story if the ads resist the obvious.",
+                 "concerns": "Breedable, but the brief needs a sharper reason to care before the crowd will.",
+                 "rethink": "I'd rethink the idea before spending a generation on it."}[verdict]
+        return {"score": score, "verdict": verdict, "reasons": reasons, "risks": risks, "quote": quote}
+
+    def _t_jev_ad(self, ctx: dict) -> dict:
+        brief = ctx.get("brief") or {}
+        banned = [str(b).lower() for b in brief.get("banned_claims") or [] if b]
+        prod_words = {w for w in re.findall(r"[a-z]{4,}", str(brief.get("product") or "").lower())}
+        out = []
+        for a in ctx.get("ads") or []:
+            g = a.get("genome") or {}
+            text = " ".join([str(a.get("headline") or ""), str(a.get("script") or ""),
+                             *[str(v) for v in g.values()]]).lower()
+            r = _rng("jev_ad", a.get("ad_id"), a.get("headline"), g.get("claim"))
+            cl = sum(1 for c in self._JEV_CLICHES if c in text)
+            fit = 5.5 + (1.5 if prod_words & set(re.findall(r"[a-z]{4,}", text)) else 0.0) + r.uniform(-1.2, 1.8)
+            orig = 7.2 - 1.3 * cl + r.uniform(-1.5, 1.5)
+            bel = 7.0 - (2.0 if re.search(r"\bbest\b|world'?s|proven|guarantee|healthiest", text) else 0.0) + r.uniform(-1.2, 1.2)
+            risk = 8.5 - (4.0 if any(b and b in text for b in banned) else 0.0) - (1.5 if "%" in text else 0.0) \
+                + r.uniform(-1.0, 1.0)
+            m = {k: round(max(0.0, min(10.0, v)), 1) for k, v in
+                 (("strategy_fit", fit), ("originality", orig), ("believability", bel), ("claim_risk", risk))}
+            overall = round(0.35 * m["strategy_fit"] + 0.3 * m["originality"] + 0.2 * m["believability"]
+                            + 0.15 * m["claim_risk"], 1)
+            if cl >= 2:
+                quote = "Generic seasonal cliché — I've seen this ad a hundred times."
+            elif m["claim_risk"] < 5:
+                quote = "The claim will get us in trouble; kill it before legal does."
+            elif overall >= 7:
+                quote = r.choice(["Sharp — on brief and it actually sounds like a person.",
+                                  "This one earns its place: specific, credible, ownable."])
+            elif overall >= 5:
+                quote = r.choice(["Competent but safe; needs one surprising detail.",
+                                  "On brief, forgettable. Push the hook."])
+            else:
+                quote = "Off strategy — pretty words about nothing the brand owns."
+            out.append({"ad_id": str(a.get("ad_id") or ""), **m, "overall": overall, "quote": quote})
+        return {"scores": out}
 
     # -- cross-idea lessons (backend/lessons.py) -------------------------------------
     def _t_lessons(self, ctx: dict) -> dict:

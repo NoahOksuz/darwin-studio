@@ -51,7 +51,7 @@ class Genome(BaseModel):
 # Source labels — honesty rule: every score shows where it came from.
 # --------------------------------------------------------------------------- #
 
-JudgeKind = Literal["mirofish", "local_crowd", "brox", "room_vote", "predator_brand", "predator_truth"]
+JudgeKind = Literal["mirofish", "local_crowd", "brox", "room_vote", "predator_brand", "predator_truth", "jev"]
 
 SOURCE_LABELS: dict[str, str] = {
     "mirofish": "Simulated crowd (MiroFish)",
@@ -62,7 +62,24 @@ SOURCE_LABELS: dict[str, str] = {
     "room_vote": "Room vote (live audience)",
     "predator_brand": "Predator: brand-safety agent (LLM)",
     "predator_truth": "Predator: truth/claims agent (LLM)",
+    "jev": "Jev — independent judge agent (Claude Opus)",
 }
+
+# Ensemble fitness (CONTRACT §11): the primary fitness used for selection and finals once Jev has scored an ad.
+CROWD_KINDS = ("mirofish", "local_crowd")
+
+
+def ensemble_fitness(crowd: float, jev: float, jev_weight: float) -> float:
+    """(1 - w) * crowd + w * jev, both 0..1; w = BreederSettings.jev_weight clipped to [0, 1]."""
+    w = max(0.0, min(1.0, float(jev_weight)))
+    return round((1.0 - w) * float(crowd) + w * float(jev), 4)
+
+
+def crowd_fitness(fitness: dict) -> Optional[float]:
+    for k in CROWD_KINDS:
+        if k in (fitness or {}):
+            return float(fitness[k])
+    return None
 
 # --------------------------------------------------------------------------- #
 # Brief & breeder settings
@@ -206,13 +223,14 @@ class BreederSettings(BaseModel):
     parents_count: int = 6            # per island, picked by tournament selection
     mutation_rate: float = 0.3        # probability each child gets >=1 mutated gene
     exploration: float = 0.25         # share of mutations drawn at random instead of gene-bank priors
-    judge: Literal["auto", "local_crowd", "mirofish"] = "auto"  # auto = mirofish with fallback
+    judge: Literal["auto", "local_crowd", "mirofish"] = "local_crowd"  # MiroFish skipped for the hackathon; auto = mirofish with fallback
     auto_approve: bool = False        # if False, run pauses at the human gate every generation
     migrate_every: int = 2            # migrate 1 elite between islands every N generations (0 = off)
     render_survivors: bool = False    # fal key images for survivors (costs money; ask before big batches)
     research: Literal["auto", "firecrawl", "claude_web_search", "model_knowledge", "synthetic"] = "auto"
     research_queries_per_island: int = 5
     auto_approve_research: bool = False  # if False, run pauses at the research gate before gen 0
+    jev_weight: float = 0.5           # ensemble = (1-w)*crowd + w*Jev (0.5 = equal weights; 0 = crowd only)
 
 
 # --------------------------------------------------------------------------- #
@@ -277,7 +295,7 @@ class Ad(BaseModel):
 
     @property
     def primary_fitness(self) -> float:
-        for k in ("mirofish", "local_crowd"):
+        for k in ("ensemble", "mirofish", "local_crowd"):
             if k in self.fitness:
                 return self.fitness[k]
         return 0.0
@@ -312,6 +330,17 @@ class Finals(BaseModel):
 RunStatus = Literal["created", "researching", "awaiting_research_approval", "running", "awaiting_approval", "finals", "finished", "error"]
 
 
+class JevFeasibility(BaseModel):
+    """Jev's verdict on the idea + derived brief at the research gate (never blocks the run)."""
+    score: float = 0.0               # 0..10, one decimal
+    verdict: Literal["pass", "concerns", "rethink"] = "concerns"
+    reasons: list[str] = Field(default_factory=list)
+    risks: list[str] = Field(default_factory=list)
+    quote: str = ""
+    model: str = ""
+    cost_usd: float = 0.0
+
+
 class Run(BaseModel):
     id: str = Field(default_factory=lambda: "run_" + time.strftime("%H%M%S") + "_" + uuid.uuid4().hex[:4])
     brief: Brief
@@ -325,6 +354,7 @@ class Run(BaseModel):
     prior_lessons: list[Lesson] = Field(default_factory=list)   # loaded from the gene bank before research/seeding
     lessons: list[Lesson] = Field(default_factory=list)         # distilled from THIS run at the end
     twins: dict[str, Twin] = Field(default_factory=dict)        # the run's simulated crowd (twin id -> Twin)
+    jev_feasibility: Optional[JevFeasibility] = None             # Jev's research-gate verdict (CONTRACT §11)
     parent_run_id: Optional[str] = None       # set for forks / rollbacks
     forked_from_generation: Optional[int] = None
     cost_usd_total: float = 0.0
@@ -341,6 +371,9 @@ EventType = Literal[
     "prior_lessons_loaded", # {lessons: [Lesson], cross_idea_stats: {island: {gene_key: [{value, win_rate, n}]}}, ms, backend}
     "lessons_learned",      # {lessons: [Lesson], commit}
     "crowd_assembled",      # {island, twins: [Twin], reused: int, new: int}   (before judging gen 0)
+    "jev_feasibility",      # {score (0-10), verdict: "pass"|"concerns"|"rethink", reasons, risks, quote, model, cost_usd}
+    "jev_scored",           # {ad_id, island, generation, score (0-10), metrics: {strategy_fit, originality, believability,
+                            #  claim_risk} (0-10), quote, model, reaction: Reaction, fitness: {jev, ensemble, <crowd kind>}}
     "twin_reacted",         # {ad_id, twin_id, island, score (0..1), would: "buy"|"share"|"ignore",
                             #  metrics: {appeal, believability, clarity, brand_fit, intent} (1-5), quote}
     "research_started",     # {idea, islands, provider, plan: [{query_id, island, category, query}]}
