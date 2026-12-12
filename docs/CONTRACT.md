@@ -185,3 +185,18 @@ Run status gains `researching` and `awaiting_research_approval`.
 - **HTTP:** `/api/defaults` adds `idea`; `/api/health` adds `research_provider` (what `auto` resolves to); `/api/runs` rows add `idea`; `POST /api/runs` returns 422 for a blank idea; `/api/genebank/insights` accepts `limit` (default 8, max 50).
 - **Gene bank:** protocol also has `async commit_research(run) -> str` (one commit, idempotent). `prior_insights` rows add `provider, provider_label, fid`. Extra graph props/edges: Finding `sourced, label`; Source `snippet, fetched_at, label`; `(Run)-[:RESEARCHED {dropped}]->(Finding|Competitor|IslandProfile)`, `(IslandProfile)-[:ABOUT]->(Island)`.
 - **Env:** `RESEARCH_TIMEOUT_S` (240), `RESEARCH_CONCURRENCY` (4), `FIRECRAWL_MAX_CREDITS` (200/run), `FIRECRAWL_CONCURRENCY` (2), `FIRECRAWL_SCRAPE_PER_QUERY` (2, max 3).
+
+## 9. Cross-idea memory + gene bank graph view (v3)
+
+ONE shared TuringDB graph (`darwin`) accumulates every run of every idea. Three layers of memory:
+1. **Genes** (idea-specific values; existing priors) — still used for mutation within similar ideas.
+2. **Cross-idea gene stats** — win rates for *transferable* gene keys (`emotion`, `format`, `audience_lens` style, hook *style*) per island across ALL ideas.
+3. **Lessons** (`models.Lesson`) — after a run's final generation is committed (before finals), an LLM (smart tier, task `lessons`) distils 2-4 lessons per island + 1-3 global from the run's evidence (surviving vs dying genes, predator kill reasons, crowd quotes, finalists, room votes if any, findings that inspired winners). Each lesson is idea-agnostic where possible and cites evidence ad ids with wins/total. Event `lessons_learned`; gene bank `commit_lessons(run, lessons)`; nodes `Lesson`; edges `(Run)-[:LEARNED]->(Lesson)`, `(Lesson)-[:ABOUT]->(Island)`, `(Lesson)-[:EVIDENCED_BY]->(Ad)`, `(Lesson)-[:ABOUT_GENE]->(Gene)`.
+
+At the start of every run (before research): `prior_lessons_loaded` with the most relevant lessons from OTHER runs (genebank.prior_lessons(islands, idea, limit≈12): rank by evidence strength (wins/total with n), recency, island match) + cross_idea_stats. Research synthesis gets them as context ("what earlier simulations taught us"); gen-0 seeding gets the island's lessons and stats, and each ad lists `lessons_used` (validated ids). Labels: lessons are "learned from simulated-crowd runs" — never presented as real-people evidence.
+
+GeneBank protocol additions: `commit_lessons(run, lessons) -> commit`, `prior_lessons(islands, idea, exclude_run_id, limit) -> list[Lesson]`, `cross_idea_stats(island) -> {gene_key: [{value, win_rate, n}]}`, `graph(scope: "run"|"idea"|"all", run_id=None, limit=400) -> {nodes: [{id, type, label, props}], edges: [{source, target, type}], cypher, ms, backend, counts: {type: n}}`.
+
+Routes: `GET /api/genebank/graph?scope=all|idea|run&run_id=&limit=400`, `GET /api/genebank/lessons?island=`.
+
+UI: new **Gene bank** tab (force-directed graph of the live TuringDB graph: node colour per type — Idea, Run, Lesson, Finding, Source, Competitor, Ad, Gene, Island; edge styles per type; scope toggle run/idea/all; type filters; click node → properties side panel; current run highlighted; shows the cypher + ms + node/edge counts; a "Lessons" list with works/fails badges and evidence). Research tab shows "Learned from earlier runs" (prior lessons) at the top. Ad modal shows "Lessons used". Winner screen shows "Lessons this run taught the studio".

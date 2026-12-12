@@ -140,6 +140,23 @@ class ResearchDossier(BaseModel):
     approved: bool = False
 
 
+class Lesson(BaseModel):
+    """A transferable lesson distilled from a finished run's simulation results.
+    Stored in the ONE shared TuringDB graph so the NEXT idea benefits from it."""
+    id: str                          # "lsn_" + short hash
+    run_id: str
+    idea: str
+    island: Optional[str] = None     # None = applies across markets
+    polarity: Literal["works", "fails"] = "works"
+    text: str                        # <= 30 words, idea-agnostic where possible ("Japan: quiet seasonal ritual beats hype")
+    gene_key: Optional[str] = None   # the transferable gene it is about (emotion, format, hook style...) if any
+    gene_value: Optional[str] = None
+    wins: int = 0                    # evidence: ads matching the lesson that survived / won
+    total: int = 0                   # evidence: ads matching the lesson
+    evidence_ad_ids: list[str] = Field(default_factory=list)
+    source: Literal["llm_distilled", "synthetic"] = "llm_distilled"  # simulated-crowd evidence, never real people
+
+
 class Brief(BaseModel):
     # The idea is the ONLY required human input. Every field below it is DERIVED by
     # research (event brief_derived) and editable by the human at the research gate.
@@ -225,6 +242,7 @@ class Ad(BaseModel):
     origin: Origin = "seed"
     mutated_genes: list[str] = Field(default_factory=list)
     inspired_by: list[str] = Field(default_factory=list)  # Finding ids from the research dossier
+    lessons_used: list[str] = Field(default_factory=list)  # Lesson ids from EARLIER runs (cross-idea memory)
     genome: Genome
     headline: str
     script: str                    # <= 60 words
@@ -284,6 +302,8 @@ class Run(BaseModel):
     ads: dict[str, Ad] = Field(default_factory=dict)
     finals: Finals = Field(default_factory=Finals)
     research: Optional[ResearchDossier] = None
+    prior_lessons: list[Lesson] = Field(default_factory=list)   # loaded from the gene bank before research/seeding
+    lessons: list[Lesson] = Field(default_factory=list)         # distilled from THIS run at the end
     parent_run_id: Optional[str] = None       # set for forks / rollbacks
     forked_from_generation: Optional[int] = None
     cost_usd_total: float = 0.0
@@ -297,6 +317,8 @@ class Run(BaseModel):
 
 EventType = Literal[
     "run_started",          # {run: Run (without ads)}
+    "prior_lessons_loaded", # {lessons: [Lesson], cross_idea_stats: {island: {gene_key: [{value, win_rate, n}]}}, ms, backend}
+    "lessons_learned",      # {lessons: [Lesson], commit}
     "research_started",     # {idea, islands, provider, plan: [{query_id, island, category, query}]}
     "research_query",       # {query_id, island, category, query, provider, status: "running"|"done"|"failed", results: int}
     "research_source",      # {source: Source}
