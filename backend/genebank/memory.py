@@ -20,8 +20,10 @@ from pathlib import Path
 from typing import Any, Optional
 
 from backend.config import get_settings
-from backend.genebank.base import INSIGHTS_BY_ISLAND_CYPHER, WINNING_INSIGHTS_CYPHER
-from backend.models import GENE_KEYS, Brief, Event, Run
+from backend.genebank.base import (CROSS_IDEA_GENES_CYPHER, INSIGHTS_BY_ISLAND_CYPHER, LESSONS_BY_ISLAND_CYPHER,
+                                   TRANSFER_KEYS, WINNING_INSIGHTS_CYPHER, cross_stats_from_rows, graph_label,
+                                   graph_payload, graph_props, norm_gene_value, rank_lessons)
+from backend.models import GENE_KEYS, Brief, Event, Lesson, Run
 
 log = logging.getLogger("darwin.genebank.memory")
 
@@ -36,6 +38,8 @@ NAMED_QUERIES = {
     "lineage": "MATCH p=(child:Ad)-[:CHILD_OF*1..6]->(ancestor:Ad) RETURN child.id, [n IN nodes(p) | n.id] AS lineage LIMIT 50",
     "winning_insights": WINNING_INSIGHTS_CYPHER,
     "insights_by_island": INSIGHTS_BY_ISLAND_CYPHER,
+    "lessons_by_island": LESSONS_BY_ISLAND_CYPHER,
+    "cross_idea_genes": CROSS_IDEA_GENES_CYPHER,
 }
 
 
@@ -53,6 +57,9 @@ class MemoryGeneBank:
                                  "research": {}}
         self._load()
         self.data.setdefault("research", {})
+        self.data.setdefault("lessons", {})   # lid -> lesson row (turing.lesson_row shape)
+        self.data.setdefault("recalled", {})  # run_id -> [lid] loaded at that run's start
+        self.data.setdefault("runs", {})      # run_id -> {idea, islands, created_at, parent_run_id}
         self._dirty = False
 
     # ------------------------------------------------------------------ persistence
@@ -126,8 +133,17 @@ class MemoryGeneBank:
                     "id": a["id"], "run_id": ev.run_id, "island": a["island"], "generation": a["generation"],
                     "genome": a["genome"], "parents": a.get("parents", []), "origin": a.get("origin"),
                     "inspired_by": list(a.get("inspired_by") or []),
+                    "lessons_used": list(a.get("lessons_used") or []),
+                    "headline": str(a.get("headline") or "")[:300], "species_name": str(a.get("species_name") or ""),
                     "fitness": {}, "fate": None, "cause_of_death": None}
+            elif t == "lessons_learned":
+                self._add_lessons(ev.run_id, d.get("lessons") or [], ts=ev.ts)
+                self.save()
+            elif t == "prior_lessons_loaded":
+                self._add_lessons(ev.run_id, d.get("lessons") or [], ts=ev.ts, recalled=True)
             elif t in _RESEARCH_EVENTS or t == "run_started":
+                if t == "run_started":
+                    self._run_meta(ev)
                 self._research_event(ev)
             elif t == "ad_scored":
                 ad = self.data["ads"].get(self._key(ev.run_id, d.get("ad_id")))
@@ -154,6 +170,257 @@ class MemoryGeneBank:
                 self.save()
         except Exception as e:  # never raise into the loop
             log.warning("memory genebank record_event(%s) failed: %s", ev.type, e)
+
+    # ------------------------------------------------------------------ v3 lessons / runs
+    def _run_meta(self, ev: Event) -> None:
+        run = (ev.data or {}).get("run") or {}
+        brief = run.get("brief") or {}
+        self.data["runs"][ev.run_id] = {
+            "idea": brief.get("idea", ""), "islands": list(brief.get("islands") or []),
+            "created_at": float(run.get("created_at") or ev.ts or time.time()),
+            "parent_run_id": run.get("parent_run_id") or ""}
+        if run.get("lessons"):
+            self._add_lessons(ev.run_id, run["lessons"], ts=ev.ts)
+        if run.get("prior_lessons"):
+            self._add_lessons(ev.run_id, run["prior_lessons"], ts=ev.ts, recalled=True)
+        self._dirty = True
+
+    def _add_lessons(self, run_id: str, lessons: list[Any], ts: Optional[float] = None, recalled: bool = False) -> None:
+        from backend.genebank.turing import lesson_row
+
+        idea = (self.data["runs"].get(run_id) or {}).get("idea") or ""
+        for l in lessons or []:
+            d = l.model_dump(mode="json") if hasattr(l, "model_dump") else dict(l or {})
+            lid = str(d.get("id") or d.get("lid") or "")
+            if not lid or not str(d.get("text") or "").strip():
+                continue
+            prev = self.data["lessons"].get(lid)
+            if recalled:
+                rec = self.data["recalled"].setdefault(run_id, [])
+                if lid not in rec:
+                    rec.append(lid)
+                if prev:
+                    continue
+            row = lesson_row(d, default_run="" if recalled else run_id, default_idea="" if recalled else idea,
+                             created_at=(prev or {}).get("created_at") or d.get("created_at") or ts or time.time())
+            self.data["lessons"][lid] = row
+        self._dirty = True
+
+    async def commit_lessons(self, run: Run, lessons: list[Lesson]) -> str:
+        try:
+            self.data["runs"].setdefault(run.id, {"idea": run.brief.idea, "islands": list(run.brief.islands),
+                                                  "created_at": run.created_at, "parent_run_id": run.parent_run_id or ""})
+            self._add_lessons(run.id, list(lessons or []))
+            for ad in run.ads.values():  # make sure evidence/lessons_used are mirrored
+                rec = self.data["ads"].get(self._key(run.id, ad.id))
+                if rec is not None:
+                    rec["lessons_used"] = list(ad.lessons_used or [])
+                    rec.setdefault("headline", ad.headline)
+                    rec.setdefault("species_name", ad.species_name)
+            ids = sorted(l.id for l in lessons or [])
+            cid = "mem-lessons-" + hashlib.sha1(("|".join(ids) + run.id).encode()).hexdigest()[:10]
+            await self.asave()
+            return cid
+        except Exception as e:  # never raise into the loop
+            log.warning("memory genebank commit_lessons failed: %s", e)
+            return f"local:{run.id}:lessons"
+
+    def _lesson_rows(self) -> list[dict[str, Any]]:
+        return [{**r, "id": r["lid"]} for r in self.data["lessons"].values()]
+
+    async def prior_lessons(self, islands: list[str], idea: str, exclude_run_id: Optional[str] = None,
+                            limit: int = 12) -> list[Lesson]:
+        try:
+            return rank_lessons(self._lesson_rows(), list(islands or []), idea or "", exclude_run_id, limit)
+        except Exception as e:
+            log.warning("memory genebank prior_lessons failed: %s", e)
+            return []
+
+    def _cross_rows(self, island: Optional[str] = None) -> list[dict[str, Any]]:
+        rows = []
+        for isl, genes in self.data["genes"].items():
+            if island and isl != island:
+                continue
+            for gk in TRANSFER_KEYS:
+                for v, rec in (genes.get(gk) or {}).items():
+                    n = rec["wins"] + rec["losses"]
+                    if n > 0:
+                        rows.append({"island": isl, "key": gk, "value": v, "n": n, "wins": rec["wins"],
+                                     "runs": len(rec.get("runs") or [])})
+        return rows
+
+    async def cross_idea_stats(self, island: str) -> dict[str, list[dict[str, Any]]]:
+        try:
+            return cross_stats_from_rows(self._cross_rows(island))
+        except Exception as e:
+            log.warning("memory genebank cross_idea_stats failed: %s", e)
+            return {}
+
+    def _graph_runs(self) -> dict[str, dict[str, Any]]:
+        runs: dict[str, dict[str, Any]] = {}
+        for rid, r in self.data["runs"].items():
+            runs[rid] = dict(r)
+        for rid, rs in self.data["research"].items():
+            cur = runs.setdefault(rid, {"idea": "", "islands": [], "created_at": rs.get("created_at", 0)})
+            cur["idea"] = cur.get("idea") or rs.get("idea", "")
+            cur["islands"] = cur.get("islands") or rs.get("islands", [])
+        for ad in self.data["ads"].values():
+            runs.setdefault(ad["run_id"], {"idea": "", "islands": [], "created_at": 0})
+        for l in self.data["lessons"].values():
+            if l.get("run_id"):
+                runs.setdefault(l["run_id"], {"idea": l.get("idea", ""), "islands": [], "created_at": l.get("created_at", 0)})
+        return runs
+
+    async def graph(self, scope: str = "all", run_id: Optional[str] = None, limit: int = 400) -> dict[str, Any]:
+        try:
+            return self._graph(scope, run_id, limit)
+        except Exception as e:
+            log.warning("memory genebank graph failed: %s", e)
+            return {"nodes": [], "edges": [], "cypher": "", "ms": 0.0, "backend": self.name, "counts": {},
+                    "error": str(e)[:300]}
+
+    def _graph(self, scope: str, run_id: Optional[str], limit: int) -> dict[str, Any]:
+        from backend.genebank.turing import competitor_cid, gene_gid, idea_iid, norm_value
+
+        t0 = time.perf_counter()
+        L = max(20, min(int(limit or 400), 2000))
+        scope = scope if scope in ("all", "idea", "run") else "all"
+        if scope != "all" and not run_id:
+            scope = "all"
+        allruns = self._graph_runs()
+        if scope == "run":
+            runs = [run_id]
+        elif scope == "idea":
+            want = norm_value((allruns.get(run_id) or {}).get("idea"))
+            runs = [run_id] + [r for r, m in allruns.items() if r != run_id and want and norm_value(m.get("idea")) == want]
+        else:
+            runs = sorted(allruns, key=lambda r: -float(allruns[r].get("created_at") or 0))[:40]
+        rset = set(runs)
+        nodes: dict[str, dict[str, Any]] = {}
+        edges: list[dict[str, str]] = []
+
+        def add(ntype: str, key: Any, props: dict[str, Any], budget: Optional[int] = None) -> Optional[str]:
+            if key in (None, "") or len(nodes) >= L:
+                return None
+            nid = f"{ntype}:{key}"
+            if nid in nodes:
+                return nid
+            if budget is not None and sum(1 for n in nodes.values() if n["type"] == ntype) >= budget:
+                return None
+            nodes[nid] = {"id": nid, "type": ntype, "label": graph_label(ntype, props), "props": graph_props(props)}
+            return nid
+
+        def edge(a: Optional[str], b: Optional[str], t: str) -> None:
+            if a and b:
+                edges.append({"source": a, "target": b, "type": t})
+
+        islands = sorted({i for r in allruns.values() for i in r.get("islands") or []}
+                         | set(self.data["genes"].keys()) | {a["island"] for a in self.data["ads"].values()})
+        for isl in islands:
+            add("Island", isl, {"name": isl})
+        for rid in runs:
+            m = allruns.get(rid) or {}
+            add("Run", rid, {"id": rid, "idea": m.get("idea", ""), "created_at": m.get("created_at", 0),
+                             "parent_run_id": m.get("parent_run_id", "")})
+            if m.get("idea"):
+                iid = idea_iid(m["idea"])
+                edge(f"Run:{rid}", add("Idea", iid, {"iid": iid, "text": m["idea"][:500]}), "EXPLORES")
+        lessons = [l for l in self.data["lessons"].values() if l.get("run_id") in rset]
+        if scope != "all":
+            rec = {lid for rid in runs for lid in self.data["recalled"].get(rid, [])}
+            lessons += [self.data["lessons"][lid] for lid in rec if lid in self.data["lessons"]]
+        lessons.sort(key=lambda x: (-int(x.get("total") or 0), -int(x.get("wins") or 0)))
+        for l in lessons:
+            add("Lesson", l["lid"], {k: v for k, v in l.items() if k != "evidence_ad_ids"}, budget=max(10, int(L * 0.18)))
+        fate_rank = {"win": 0, None: 1, "loss": 2}
+        ads = [a for a in self.data["ads"].values() if a["run_id"] in rset]
+        ads.sort(key=lambda a: (fate_rank.get(a.get("fate"), 1), -max((a.get("fitness") or {}).values(), default=0),
+                                -int(a.get("generation") or 0)))
+        lesson_ev = {aid for l in lessons for aid in l.get("evidence_ad_ids") or []}
+        for a in ads:
+            if a.get("fate") == "win" or a["id"] in lesson_ev or scope == "run":
+                props = {k: v for k, v in a.items() if k not in ("genome",)}
+                props["fitness"] = max((a.get("fitness") or {}).values(), default=0.0)
+                add("Ad", a["id"], props, budget=max(10, int(L * (0.35 if scope == "run" else 0.28))))
+        for rid in runs:
+            rs = self.data["research"].get(rid) or {}
+            fs = sorted(rs.get("findings", {}).values(), key=lambda f: bool(f.get("dropped")))
+            for f in fs:
+                fid = add("Finding", f.get("id"), {k: v for k, v in f.items() if k != "source_ids"},
+                          budget=max(8, int(L * 0.14)))
+                if not fid:
+                    continue
+                edge(f"Run:{rid}", fid, "RESEARCHED")
+                for isl in ([f["island"]] if f.get("island") else rs.get("islands") or []):
+                    edge(fid, f"Island:{isl}", "ABOUT")
+                for sid in f.get("source_ids") or []:
+                    src = rs.get("sources", {}).get(sid)
+                    if src:
+                        edge(fid, add("Source", sid, {**src, "sid": sid}, budget=max(5, int(L * 0.06))), "CITES")
+            for c in rs.get("competitors", {}).values():
+                cid = add("Competitor", competitor_cid(c["name"], c.get("island")), {**c},
+                          budget=max(4, int(L * 0.04)))
+                edge(f"Run:{rid}", cid, "RESEARCHED")
+                for isl in ([c["island"]] if c.get("island") else rs.get("islands") or []):
+                    edge(cid, f"Island:{isl}", "ACTIVE_IN")
+            for isl, prof in rs.get("profiles", {}).items():
+                pid = add("IslandProfile", f"{rid}:{isl}", {**prof, "pid": f"{rid}:{isl}", "island": isl},
+                          budget=max(3, int(L * 0.03)))
+                edge(f"Run:{rid}", pid, "RESEARCHED")
+                edge(pid, f"Island:{isl}", "ABOUT")
+        # genes: lesson genes, then the selected ads' genes (transferable keys first, most shared first)
+        for l in lessons:
+            if l.get("gene_key") and l.get("gene_value") and f"Lesson:{l['lid']}" in nodes:
+                g = gene_gid(l["gene_key"], l["gene_value"])
+                exists = any(norm_value(a["genome"].get(l["gene_key"])) == norm_value(l["gene_value"])
+                             for a in self.data["ads"].values())
+                if exists:
+                    edge(f"Lesson:{l['lid']}", add("Gene", g, {"gid": g, "key": l["gene_key"], "value": l["gene_value"]}),
+                         "ABOUT_GENE")
+        sel_ads = [a for a in ads if f"Ad:{a['id']}" in nodes]
+        gcount: dict[str, dict[str, Any]] = {}
+        for a in sel_ads:
+            for k, v in (a.get("genome") or {}).items():
+                if k in GENE_KEYS and str(v or "").strip():
+                    g = gene_gid(k, v)
+                    gcount.setdefault(g, {"gid": g, "key": k, "value": str(v).strip(), "ads": 0})["ads"] += 1
+        for g in sorted(gcount.values(), key=lambda g: (g["key"] not in TRANSFER_KEYS, -g["ads"])):
+            if scope != "run" and g["ads"] < 2:
+                continue  # all/idea scope: only genes shared by 2+ shown ads (readability)
+            add("Gene", g["gid"], g)
+        truncated = len(nodes) >= L
+        for a in sel_ads:
+            aid = f"Ad:{a['id']}"
+            edge(aid, f"Island:{a['island']}", "ON_ISLAND")
+            edge(aid, f"Run:{a['run_id']}", "IN_RUN")
+            for k, v in (a.get("genome") or {}).items():
+                if k in GENE_KEYS and str(v or "").strip():
+                    edge(aid, f"Gene:{gene_gid(k, v)}", "HAS_GENE")
+            for par in a.get("parents") or []:
+                edge(f"Ad:{par}", aid, "PARENT_OF")
+            for fid in a.get("inspired_by") or []:
+                edge(aid, f"Finding:{fid}", "INSPIRED_BY")
+            for lid in a.get("lessons_used") or []:
+                edge(aid, f"Lesson:{lid}", "USED_LESSON")
+        for l in lessons:
+            lid = f"Lesson:{l['lid']}"
+            edge(f"Run:{l.get('run_id')}", lid, "LEARNED")
+            isls = [l["island"]] if l.get("island") else (allruns.get(l.get("run_id")) or {}).get("islands") or []
+            for isl in isls:
+                edge(lid, f"Island:{isl}", "ABOUT")
+            for aid in l.get("evidence_ad_ids") or []:
+                edge(lid, f"Ad:{aid}", "EVIDENCED_BY")
+        for rid in runs:
+            for lid in self.data["recalled"].get(rid, []):
+                edge(f"Run:{rid}", f"Lesson:{lid}", "RECALLED")
+            par = (allruns.get(rid) or {}).get("parent_run_id")
+            if par:
+                edge(f"Run:{rid}", f"Run:{par}", "FORKED_FROM")
+        cypher = ("// memory gene bank (JSON): pseudo-cypher of the TuringDB graph view\n"
+                  "MATCH (r:Run)-[e]-(n) WHERE r.id IN $runs RETURN r, e, n")
+        out = graph_payload(nodes, edges, cypher, (time.perf_counter() - t0) * 1000, self.name, L)
+        out.update({"scope": scope, "run_id": run_id or "", "runs": runs, "truncated": truncated})
+        return out
 
     # ------------------------------------------------------------------ research memory
     def _rs(self, run_id: str) -> dict[str, Any]:
@@ -468,6 +735,37 @@ class MemoryGeneBank:
             rows.sort(key=lambda r: (r["island"], -r["ads"]))
             rows = rows[:200]
             q = NAMED_QUERIES["insights_by_island"]
+        elif name == "lessons_by_island":
+            for l in self.data["lessons"].values():
+                rows.append({"island": l.get("island", ""), "polarity": l.get("polarity"), "lesson": l.get("text"),
+                             "gene_key": l.get("gene_key", ""), "gene_value": l.get("gene_value", ""),
+                             "wins": l.get("wins", 0), "total": l.get("total", 0), "idea": l.get("idea", ""),
+                             "run_id": l.get("run_id", ""), "source": l.get("source", ""),
+                             "evidence_ads": len(l.get("evidence_ad_ids") or [])})
+            rows.sort(key=lambda r: (r["island"] or "", -int(r["wins"] or 0)))
+            rows = rows[:200]
+            q = NAMED_QUERIES["lessons_by_island"]
+        elif name == "cross_idea_genes":
+            ideas_by_run = {rid: (m.get("idea") or "") for rid, m in self._graph_runs().items()}
+            agg: dict[tuple, dict[str, Any]] = {}
+            for r in self._cross_rows():
+                k = (r["island"], r["key"], norm_gene_value(r["value"]))
+                cur = agg.setdefault(k, {"island": r["island"], "key": r["key"], "value": k[2], "wins": 0, "n": 0})
+                cur["wins"] += r["wins"]
+                cur["n"] += r["n"]
+            runs_by: dict[tuple, set] = {}
+            for isl, genes in self.data["genes"].items():
+                for gk in TRANSFER_KEYS:
+                    for v, rec in (genes.get(gk) or {}).items():
+                        runs_by.setdefault((isl, gk, norm_gene_value(v)), set()).update(rec.get("runs") or [])
+            for k, x in agg.items():
+                if x["n"] >= 2:
+                    rs = runs_by.get(k, set())
+                    rows.append({**x, "win_rate": round(x["wins"] / x["n"], 4), "runs": len(rs),
+                                 "ideas": len({ideas_by_run.get(r, "") for r in rs if ideas_by_run.get(r)})})
+            rows.sort(key=lambda r: (-r["win_rate"], -r["n"]))
+            rows = rows[:60]
+            q = NAMED_QUERIES["cross_idea_genes"]
         else:
             q = cypher or ""
             note = "custom Cypher needs the TuringDB backend; memory gene bank only answers named queries"

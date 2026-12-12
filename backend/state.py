@@ -6,6 +6,8 @@ The reducer MUTATES `run` in place and returns it (cheap; the live backend keeps
 | event                 | effect on Run                                                                     |
 |-----------------------|-----------------------------------------------------------------------------------|
 | run_started           | copy every field of data.run (a Run without ads) into run; ads kept; status=running |
+| prior_lessons_loaded  | run.prior_lessons = data.lessons (Lessons from OTHER runs; cross_idea_stats display only) |
+| lessons_learned       | run.lessons = data.lessons (distilled from THIS run; data.commit display only)      |
 | run_forked            | parent_run_id=data.parent_run_id; forked_from_generation=data.from_generation      |
 | research_started      | run.research = ResearchDossier(idea=data.idea, provider=data.provider) (fresh: a    |
 |                       |   restarted research phase replaces the old dossier); run.status="researching"     |
@@ -57,7 +59,7 @@ import logging
 from typing import Iterable, Optional
 
 from backend.models import (Ad, AdStatus, Asset, BreederSettings, Brief, Competitor, Event, Finals, Finding,
-                            Generation, IslandProfile, ResearchDossier, Run, Source)
+                            Generation, IslandProfile, Lesson, ResearchDossier, Run, Source)
 
 log = logging.getLogger("darwin.state")
 
@@ -110,6 +112,10 @@ def _apply(run: Run, ev: Event) -> None:
                 continue
             setattr(run, field, getattr(base, field))
         run.status = "running"
+    elif t == "prior_lessons_loaded":
+        run.prior_lessons = [Lesson.model_validate(x) for x in (d.get("lessons") or [])]
+    elif t == "lessons_learned":
+        run.lessons = [Lesson.model_validate(x) for x in (d.get("lessons") or [])]
     elif t == "run_forked":
         run.parent_run_id = d.get("parent_run_id")
         run.forked_from_generation = d.get("from_generation")

@@ -216,7 +216,7 @@ class AnthropicLLM(LLM):
                     resp = await self.client.messages.create(
                         model=model,
                         max_tokens=8000 if task in ("crowd", "seed", "personas", "research_plan", "research_extract",
-                                                          "research_synthesis") else 3000,
+                                                          "research_synthesis", "lessons") else 3000,
                         system=system,
                         messages=[{"role": "user", "content": user}],
                         output_config={
@@ -677,6 +677,7 @@ class MockLLM(LLM):
         r = _rng("seed", ctx.get("run_id"), island, ctx.get("generation", 0), brief.get("product"))
         priors = ctx.get("priors") or {}
         findings = [f for f in (ctx.get("findings") or []) if isinstance(f, dict) and f.get("id")]
+        lessons = [x for x in (ctx.get("lessons") or []) if isinstance(x, dict) and x.get("id")]
         ads = []
         # ~12% rule-breakers so the predators have prey; at least one per island when n >= 5
         bad = {i for i in range(n) if r.random() < 0.12}
@@ -702,10 +703,35 @@ class MockLLM(LLM):
                 kw = finding_keyword(str(picks[0].get("text", "")))
                 if kw and kw.lower() not in g["angle"].lower():
                     g["angle"] = f"{g['angle']} — {kw}"
+            used: list[str] = []
+            if lessons:
+                # cross-idea memory: cite 0-2 prior lessons (the first concept always cites one), follow the
+                # "works" ones and steer away from the "fails" ones (own rng: no effect on runs without lessons)
+                lr = _rng("seed-lessons", ctx.get("run_id"), island, ctx.get("generation", 0), i)
+                k_l = 1 if i == 0 else lr.choice([0, 1, 1, 2])
+                for les in lr.sample(lessons, min(k_l, len(lessons))):
+                    gk, gv = les.get("gene_key"), str(les.get("gene_value") or "").strip()
+                    if gk in g and gv and not (i in bad and gk in ("claim", "cta")):
+                        if les.get("polarity") == "fails":
+                            if g[gk].strip().lower() == gv.lower():
+                                opts = [v for v in gene_pool(gk, brief) if v.strip().lower() != gv.lower()]
+                                if opts:
+                                    g[gk] = lr.choice(opts)
+                        else:
+                            g[gk] = gv
+                    used.append(str(les["id"]))
+                fails = {(str(x.get("gene_key")), str(x.get("gene_value") or "").strip().lower())
+                         for x in lessons if x.get("polarity") == "fails"}
+                for gk in ("emotion", "format", "audience_lens"):
+                    if (gk, g[gk].strip().lower()) in fails and lr.random() < 0.7:
+                        opts = [v for v in gene_pool(gk, brief) if (gk, v.strip().lower()) not in fails]
+                        if opts:
+                            g[gk] = lr.choice(opts)
             for k, v in (ctx.get("locked") or {}).items():
                 if k in g:
                     g[k] = v
-            ads.append({**g, **compose_ad_text(g, island, brief), "inspired_by": inspired})
+            ads.append({**g, **compose_ad_text(g, island, brief), "inspired_by": inspired,
+                        "lessons_used": list(dict.fromkeys(used))})
         return {"ads": ads}
 
     # -- crossover rewrite ----------------------------------------------------
@@ -813,6 +839,75 @@ class MockLLM(LLM):
             out.append({"persona": p.get("name", f"persona {i}"), "appeal": appeal, "believability": believ,
                         "clarity": clarity, "brand_fit": fit, "intent": intent, "reason": reason})
         return {"reactions": out}
+
+    # -- cross-idea lessons (backend/lessons.py) -------------------------------------
+    def _t_lessons(self, ctx: dict) -> dict:
+        """Deterministic, plausible lessons from the Python-computed evidence (no prompt parsing)."""
+        ev = ctx.get("evidence") or {}
+        out: list[dict] = []
+        nice = {"emotion": "tone", "format": "format", "audience_lens": "audience framing"}
+        pooled: dict[tuple[str, str], dict] = {}
+        for island, d in (ev.get("per_island") or {}).items():
+            cands: list[tuple[float, str, dict]] = []
+            for key, rows in (d.get("gene_stats") or {}).items():
+                for r in rows or []:
+                    if int(r.get("total") or 0) < 2:
+                        continue
+                    p = pooled.setdefault((key, str(r.get("value"))), {"wins": 0, "total": 0, "ids": []})
+                    p["wins"] += int(r.get("wins") or 0)
+                    p["total"] += int(r.get("total") or 0)
+                    p["ids"] += list(r.get("ad_ids") or [])
+                    cands.append((float(r.get("win_rate") or 0.0), key, r))
+            if not cands:
+                continue
+            cands.sort(key=lambda t: (-t[0], -int(t[2].get("total") or 0), t[1], str(t[2].get("value"))))
+            mine: list[dict] = []
+            best = cands[0]
+            if best[0] > 0:
+                r = best[2]
+                mine.append({"island": island, "polarity": "works", "gene_key": best[1], "gene_value": r["value"],
+                             "text": f"{island}: '{r['value']}' {nice.get(best[1], best[1])} outscored alternatives "
+                                     f"with the simulated panel ({r['wins']}/{r['total']} survived).",
+                             "evidence_ad_ids": list(r.get("ad_ids") or [])})
+            worst = cands[-1]
+            if worst is not best and worst[0] < 0.5:
+                r = worst[2]
+                mine.append({"island": island, "polarity": "fails", "gene_key": worst[1], "gene_value": r["value"],
+                             "text": f"{island}: '{r['value']}' {nice.get(worst[1], worst[1])} underperformed "
+                                     f"({r['wins']}/{r['total']} survived); prefer other framings.",
+                             "evidence_ad_ids": list(r.get("ad_ids") or [])})
+            if len(cands) > 2 and cands[1][0] > 0.5 and cands[1][1] != best[1]:
+                r = cands[1][2]
+                mine.append({"island": island, "polarity": "works", "gene_key": cands[1][1], "gene_value": r["value"],
+                             "text": f"{island}: '{r['value']}' {nice.get(cands[1][1], cands[1][1])} also held up "
+                                     f"({r['wins']}/{r['total']} survived).",
+                             "evidence_ad_ids": list(r.get("ad_ids") or [])})
+            kills = d.get("predator_kills") or []
+            if kills and len(mine) < 4:
+                mine.append({"island": island, "polarity": "fails", "gene_key": "", "gene_value": "",
+                             "text": f"{island}: concepts with promo, health or unprovable claims were killed by "
+                                     "predators before the crowd saw them.",
+                             "evidence_ad_ids": [k.get("ad_id") for k in kills if k.get("ad_id")]})
+            out += mine[:4]
+        glob = sorted(((v["wins"] + 1) / (v["total"] + 2), k, v) for k, v in pooled.items() if v["total"] >= 3)
+        if glob:
+            rate, (key, val), v = glob[-1]
+            out.append({"island": "", "polarity": "works", "gene_key": key, "gene_value": val,
+                        "text": f"Across markets, '{val}' {nice.get(key, key)} travelled best "
+                                f"({v['wins']}/{v['total']} survived in the simulated panels).",
+                        "evidence_ad_ids": v["ids"][:8]})
+            rate2, (key2, val2), v2 = glob[0]
+            if (key2, val2) != (key, val) and rate2 < 0.5:
+                out.append({"island": "", "polarity": "fails", "gene_key": key2, "gene_value": val2,
+                            "text": f"Across markets, '{val2}' {nice.get(key2, key2)} rarely survived "
+                                    f"({v2['wins']}/{v2['total']}).",
+                            "evidence_ad_ids": v2["ids"][:8]})
+        fin = ev.get("finalists") or []
+        if fin and len([x for x in out if not x["island"]]) < 3:
+            out.append({"island": "", "polarity": "works", "gene_key": "", "gene_value": "",
+                        "text": "Finalists paired a concrete sensory scene with one clear, believable claim.",
+                        "evidence_ad_ids": [f.get("ad_id") for f in fin if f.get("ad_id")]})
+        return {"lessons": out}
 
     # -- autopsy ---------------------------------------------------------------------
     def _t_autopsy(self, ctx: dict) -> dict:

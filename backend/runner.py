@@ -27,6 +27,10 @@ Public API (all `async` unless noted; raise KeyError for unknown run/ad ids, Val
     finish(run_id, winner_id=None) -> str      winner id (run_finished)
     render(run_id, ad_ids=None) -> int         render key images now (asset_rendered + cost_update); returns count
     estimate_render(run_id, ad_ids=None) -> float
+    lessons(island=None, limit=50) -> list[dict]  prior lessons across all runs (gene bank; event-log fallback)
+    graph(scope="all", run_id=None, limit=400) -> dict    gene bank graph view (empty graph if unavailable)
+    Cross-idea memory (v3): the evolution emits prior_lessons_loaded before research and lessons_learned after the
+    final commit; if the finals start earlier, lessons are distilled in the background (and awaited by finish).
     genebank_query(name, cypher=None, run_id=None) -> dict  runs a gene bank query; logs genebank_query only into
                                                the given run_id (never a fallback run, never a finished run)
     ConflictError                              raised when an action does not fit the run's phase (HTTP 409):
@@ -82,6 +86,7 @@ class RunManager:
         self.voters: dict[str, dict[str, str]] = {}
         self._aux_evos: dict[str, Evolution] = {}   # render helpers for runs without a live evolution
         self._orphans: set[str] = set()             # rebuilt runs waiting for an event loop to resume
+        self._lesson_tasks: dict[str, asyncio.Task] = {}  # finals started before the final commit
 
     # ------------------------------------------------------------------ deps
     @property
@@ -541,7 +546,57 @@ class RunManager:
         await self._emit(run_id, "finals_started", {"finals": finals.model_dump(mode="json")})
         self.active_run_id = run_id
         self.voters[run_id] = {}
+        if not self._has_lessons(run_id) and run_id not in self._lesson_tasks:
+            self._lesson_tasks[run_id] = asyncio.create_task(self._learn(run_id), name=f"lessons-{run_id}")
         return run.finals
+
+    # ------------------------------------------------------------------ cross-idea memory (v3)
+    def _has_lessons(self, run_id: str) -> bool:
+        return any(ev.type == "lessons_learned" for ev in self.logs[run_id].events)
+
+    async def _learn(self, run_id: str) -> None:
+        """Distil lessons for a run whose evolution stopped before its final commit (never raises)."""
+        try:
+            from backend.lessons import learn
+
+            run = self._ensure(run_id)
+            if self._has_lessons(run_id) or run.status == "finished":
+                return
+
+            async def emit(t: str, data: dict) -> Any:
+                return await self.logs[run_id].append(t, data)
+
+            await learn(run, self.llm, self.genebank, list(self.logs[run_id].events), emit)
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            log.warning("lesson distillation failed for %s: %s", run_id, e)
+
+    async def lessons(self, island: Optional[str] = None, limit: int = 50) -> list[dict]:
+        from backend.lessons import _to_lesson, gb_call, lessons_from_logs
+
+        limit = max(1, min(int(limit or 50), 200))
+        islands = [island] if island else []
+        ok, res = await gb_call(self.genebank, "prior_lessons", islands, "", None, limit)
+        if ok:
+            ls = [l for l in (_to_lesson(x) for x in (res or [])) if l is not None]
+            if island:
+                ls = [l for l in ls if l.island in (island, None)]
+            ls = ls[:limit]
+        else:  # gene bank method missing/failing: lessons straight from the recorded event logs
+            ls = await asyncio.to_thread(lessons_from_logs, islands, "", None, limit)
+        return [l.model_dump(mode="json") for l in ls]
+
+    async def graph(self, scope: str = "all", run_id: Optional[str] = None, limit: int = 400) -> dict:
+        from backend.lessons import gb_call
+
+        empty = {"nodes": [], "edges": [], "cypher": "", "ms": 0, "backend": "none", "counts": {}}
+        scope = scope if scope in ("all", "idea", "run") else "all"
+        limit = max(1, min(int(limit or 400), 2000))
+        ok, res = await gb_call(self.genebank, "graph", scope, run_id=run_id, limit=limit, timeout=30.0)
+        if not ok or not isinstance(res, dict):
+            return empty
+        return {**empty, **res}
 
     def _builtin_export(self, run: Run, fmt: str) -> str:
         rows = []
@@ -654,6 +709,18 @@ class RunManager:
                 await asyncio.wait_for(asyncio.shield(t), timeout=2)
             except BaseException:
                 pass
+        # cross-idea memory: every finished run leaves lessons behind (distilled now if evolution stopped early)
+        lt = self._lesson_tasks.pop(run_id, None)
+        if lt is not None and not lt.done():
+            try:
+                await asyncio.wait_for(asyncio.shield(lt), timeout=90)
+            except BaseException:
+                pass
+        if not self._has_lessons(run_id) and any(a.fitness for a in run.ads.values()):
+            try:
+                await asyncio.wait_for(self._learn(run_id), timeout=90)
+            except Exception as e:  # never block the finish
+                log.warning("lessons at finish failed: %s", e)
         fin = run.finals
         how = "breeder"
         if winner_id and winner_id not in run.ads:

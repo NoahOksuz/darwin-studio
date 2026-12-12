@@ -12,7 +12,7 @@ from typing import Any, Optional
 
 from backend.config import get_settings
 from backend.genebank.memory import MemoryGeneBank
-from backend.models import Brief, Event, Run
+from backend.models import Brief, Event, Lesson, Run
 
 log = logging.getLogger("darwin.genebank")
 
@@ -105,6 +105,23 @@ class ResilientGeneBank:
 
     async def prior_insights(self, island: str, limit: int = 8) -> list:
         return await self._call("prior_insights", island, limit)
+
+    # ---- v3 cross-idea memory + graph view ------------------------------------------------------- #
+    async def commit_lessons(self, run: Run, lessons: list[Lesson]) -> str:
+        if self.primary is not None:
+            # memory shadow keeps the lessons too, so a later fallback still remembers them
+            await self.fallback.commit_lessons(run, lessons)
+        return await self._call("commit_lessons", run, lessons)
+
+    async def prior_lessons(self, islands: list[str], idea: str, exclude_run_id: Optional[str] = None,
+                            limit: int = 12) -> list[Lesson]:
+        return await self._call("prior_lessons", islands, idea, exclude_run_id, limit)
+
+    async def cross_idea_stats(self, island: str) -> dict:
+        return await self._call("cross_idea_stats", island)
+
+    async def graph(self, scope: str = "all", run_id: Optional[str] = None, limit: int = 400) -> dict:
+        return await self._call("graph", scope, run_id, limit)
 
 
 def get_genebank(mode: Optional[str] = None) -> Any:

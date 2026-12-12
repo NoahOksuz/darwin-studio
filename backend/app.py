@@ -511,6 +511,26 @@ async def genebank_insights(island: Optional[str] = None, limit: int = 8) -> lis
     return [r for r in (rows or []) if isinstance(r, dict)]
 
 
+@app.get("/api/genebank/graph")
+async def genebank_graph(scope: str = "all", run_id: Optional[str] = None, limit: int = 400) -> dict:
+    """Gene bank graph view (CONTRACT §9): {nodes, edges, cypher, ms, backend, counts}; empty if unavailable."""
+    try:
+        return await mgr().graph(scope, run_id or None, limit)
+    except Exception as e:
+        log.warning("graph failed: %s", e)
+        return {"nodes": [], "edges": [], "cypher": "", "ms": 0, "backend": "none", "counts": {}}
+
+
+@app.get("/api/genebank/lessons")
+async def genebank_lessons(island: Optional[str] = None, limit: int = 50) -> list:
+    """Lessons distilled from earlier runs (simulated-crowd evidence), across all runs/ideas."""
+    try:
+        return await mgr().lessons(island or None, limit)
+    except Exception as e:
+        log.warning("lessons failed: %s", e)
+        return []
+
+
 @app.get("/api/genebank/diff")
 async def genebank_diff(a: str = "UK", b: str = "Japan", run_id: Optional[str] = None) -> dict:
     gb = mgr().genebank

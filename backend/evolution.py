@@ -12,10 +12,15 @@ v2: a fresh run (start_generation=0) first runs the RESEARCH phase (backend/rese
 lazily; an in-engine synthetic dossier is used if it is missing or fails), commits it to the gene bank, waits at
 the RESEARCH GATE (unless settings.auto_approve_research), then seeds gen 0 from the research context. A run that
 already has a completed research phase in its log (forks, restarts) never researches again.
+
+v3 (cross-idea memory, backend/lessons.py): a fresh run first emits prior_lessons_loaded (lessons from OTHER runs +
+cross-idea gene stats, from the gene bank; never blocks), feeds them to research synthesis and gen-0 seeding, and
+after the FINAL generation is committed distils this run's lessons (lessons_learned; gene bank commit_lessons).
 """
 from __future__ import annotations
 
 import asyncio
+import inspect
 import json
 import logging
 import random
@@ -25,6 +30,7 @@ from typing import Any, Optional
 from backend.config import get_settings
 from backend.eventlog import EventLog
 from backend.judges.local_crowd import LocalCrowd
+from backend.lessons import learn, load_prior
 from backend.llm import LLM
 from backend.models import (SOURCE_LABELS, Ad, AdStatus, Brief, Finding, IslandProfile, Reaction,
                             ResearchDossier, Run)
@@ -142,6 +148,8 @@ class Evolution:
             if resume_at_gate:
                 pass
             elif start_generation == 0:
+                if not self._has("prior_lessons_loaded"):
+                    await self.load_prior_lessons()
                 if self.run.research is None or not self.research_complete():
                     await self.research()
                 if self.run.research is None or not self.run.research.approved:
@@ -165,6 +173,8 @@ class Evolution:
                 await self.human_gate(g)
                 await self.selection(g)
                 await self.commit(g)
+                if g + 1 >= self.run.brief.generations:
+                    await self.learn_lessons()
                 if self.run.settings.render_survivors:
                     await self.render_elites(g)
                 if g + 1 < self.run.brief.generations:
@@ -185,6 +195,53 @@ class Evolution:
         finally:
             self.breeding = False
             self.done = True
+
+    # ------------------------------------------------------------------ cross-idea memory (v3)
+    def _has(self, type_: str) -> bool:
+        return any(ev.type == type_ for ev in self.log.events)
+
+    async def load_prior_lessons(self) -> None:
+        """prior_lessons_loaded: lessons from OTHER runs + cross-idea stats (guarded; never blocks the run)."""
+        try:
+            data = await asyncio.wait_for(load_prior(self.genebank, self.run), timeout=30)
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:
+            log.warning("prior lessons failed: %s", e)
+            data = {"lessons": [], "cross_idea_stats": {i: {} for i in self.run.brief.islands}, "ms": 0,
+                    "backend": "none", "error": type(e).__name__}
+        await self.emit("prior_lessons_loaded", data)
+
+    def cross_stats(self, island: str) -> dict:
+        for ev in reversed(self.log.events):
+            if ev.type == "prior_lessons_loaded":
+                return dict((ev.data.get("cross_idea_stats") or {}).get(island) or {})
+        return {}
+
+    async def learn_lessons(self) -> None:
+        """Distil this run's lessons once (after the final commit); never fatal."""
+        if self._has("lessons_learned"):
+            return
+        try:
+            await learn(self.run, self.llm, self.genebank, list(self.log.events), self.emit)
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:  # pragma: no cover - learn() already guards
+            log.warning("lessons failed: %s", e)
+        try:
+            await self.flush_cost("lessons")
+        except RuntimeError:
+            raise
+        except Exception:
+            pass
+
+    def _lessons_of(self, parents: list[Ad]) -> list[str]:
+        out: list[str] = []
+        for p in parents:
+            for lid in p.lessons_used or []:
+                if lid not in out:
+                    out.append(lid)
+        return out[:4]
 
     # ------------------------------------------------------------------ research (v2)
     def research_complete(self) -> bool:
@@ -223,8 +280,15 @@ class Evolution:
             dossier: Optional[ResearchDossier] = None
             if fn is not None:
                 try:
+                    kw: dict[str, Any] = {}
+                    try:
+                        params = inspect.signature(fn).parameters
+                        if "prior_lessons" in params or any(p.kind == p.VAR_KEYWORD for p in params.values()):
+                            kw["prior_lessons"] = list(self.run.prior_lessons)
+                    except (TypeError, ValueError):
+                        pass
                     dossier = await fn(brief.idea, list(brief.islands), self.run.settings, self.llm, self.emit,
-                                       genebank=self.genebank, run_id=self.run.id, base_brief=brief)
+                                       genebank=self.genebank, run_id=self.run.id, base_brief=brief, **kw)
                 except asyncio.CancelledError:
                     raise
                 except Exception as e:
@@ -329,7 +393,8 @@ class Evolution:
                 log.warning("seed material failed: %s", e)
             ads = await seed_generation(self.run.brief, island, self.run.brief.population_per_island, priors,
                                         self.llm, run_id=self.run.id, generation=g, seed_material=material,
-                                        research=self.run.research, insights=await self._insights(island))
+                                        research=self.run.research, insights=await self._insights(island),
+                                        lessons=list(self.run.prior_lessons), cross_stats=self.cross_stats(island))
             ids = []
             for ad in ads:
                 await self.emit("ad_born", {"ad": ad.model_dump(mode="json")})
@@ -395,13 +460,16 @@ class Evolution:
                 fields = {**genome, "headline": out.get("headline"), "script": out.get("script"),
                           "species_name": out.get("species_name") or src.species_name}
                 return make_ad(fields, run_id=self.run.id, generation=g, island=island, brief=brief,
-                               origin=origin, parents=[src.id], mutated=changed, inspired_by=self._keep(src, island))
+                               origin=origin, parents=[src.id], mutated=changed, inspired_by=self._keep(src, island),
+                               lessons_used=list(src.lessons_used or []))
             except Exception as e:  # fall back to the template copy (still coherent with the genome)
                 log.warning("lock rewrite failed for %s: %s", src.id, e)
                 return make_ad(dict(genome), run_id=self.run.id, generation=g, island=island, brief=brief,
-                               origin=origin, parents=[src.id], mutated=changed, inspired_by=self._keep(src, island))
+                               origin=origin, parents=[src.id], mutated=changed, inspired_by=self._keep(src, island),
+                               lessons_used=list(src.lessons_used or []))
         return Ad(run_id=self.run.id, generation=g, island=island, parents=[src.id], origin=origin,
-                  mutated_genes=[], inspired_by=self._keep(src, island), genome=genome, headline=src.headline,
+                  mutated_genes=[], inspired_by=self._keep(src, island), lessons_used=list(src.lessons_used or []),
+                  genome=genome, headline=src.headline,
                   script=src.script, species_name=src.species_name)
 
     def _keep(self, src: Ad, island: str) -> list[str]:
@@ -452,7 +520,8 @@ class Evolution:
             await self.emit("log", {"level": "warn", "message": f"{island}: no surviving parents in gen {prev}; reseeding"})
             ads = await seed_generation(self.run.brief, island, pop, await self._priors(island), self.llm,
                                         run_id=self.run.id, generation=g, research=self.run.research,
-                                        insights=await self._insights(island))
+                                        insights=await self._insights(island),
+                                        lessons=list(self.run.prior_lessons), cross_stats=self.cross_stats(island))
             new = ads
         else:
             clones = [self._clone(e, g, island, "elite") for e in elites[:pop]]
@@ -484,6 +553,8 @@ class Evolution:
             results = await asyncio.gather(*jobs, return_exceptions=True)
             for r in results:
                 if isinstance(r, Ad):
+                    if not r.lessons_used:  # children inherit the union of their parents' lessons (max 4)
+                        r.lessons_used = self._lessons_of([self.run.ads[p] for p in r.parents if p in self.run.ads])
                     new.append(r)
                 else:
                     log.warning("child failed: %s", r)

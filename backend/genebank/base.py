@@ -7,9 +7,12 @@ All methods must be safe to call from asyncio code (wrap blocking DB calls in as
 """
 from __future__ import annotations
 
-from typing import Any, Optional, Protocol
+import math
+import re
+import time
+from typing import Any, Iterable, Optional, Protocol
 
-from backend.models import Ad, Brief, Event, Reaction, Run
+from backend.models import Ad, Brief, Event, Lesson, Reaction, Run
 
 # priors format: {gene_key: [{"value": str, "win_rate": float, "n": int}, ...]} sorted by win_rate desc
 Priors = dict[str, list[dict[str, Any]]]
@@ -42,6 +45,204 @@ INSIGHTS_BY_ISLAND_CYPHER = (
     "f.sourced AS sourced, f.dropped AS dropped, count(a) AS ads "
     "ORDER BY island, ads DESC LIMIT 200"
 )
+
+# --------------------------------------------------------------------------- #
+# v3 cross-idea memory: lessons, cross-idea gene stats, graph view (CONTRACT §9)
+# --------------------------------------------------------------------------- #
+
+TRANSFER_KEYS = ["emotion", "format", "audience_lens"]  # gene keys whose values transfer across ideas
+GRAPH_NODE_TYPES = ["Idea", "Run", "Lesson", "Finding", "Source", "Competitor", "Ad", "Gene", "Island",
+                    "IslandProfile"]
+
+PRIOR_LESSONS_CYPHER = (
+    "MATCH (l:Lesson) WHERE l.run_id <> $exclude "
+    "OPTIONAL MATCH (l)-[:EVIDENCED_BY]->(a:Ad) "
+    "RETURN l.lid AS id, l.run_id AS run_id, l.idea AS idea, l.island AS island, l.polarity AS polarity, "
+    "l.text AS text, l.gene_key AS gene_key, l.gene_value AS gene_value, l.wins AS wins, l.total AS total, "
+    "l.source AS source, l.created_at AS created_at, collect(a.id) AS evidence_ad_ids"
+)
+CROSS_IDEA_STATS_CYPHER = (
+    "MATCH (a:Ad)-[:HAS_GENE]->(g:Gene) WHERE a.island = $island AND a.fate IN $decided AND g.key IN $keys "
+    "RETURN g.key AS key, g.value AS value, count(a) AS n, "
+    "sum(CASE WHEN a.fate IN $wins THEN 1 ELSE 0 END) AS wins"
+)
+LESSONS_BY_ISLAND_CYPHER = (
+    "MATCH (l:Lesson) OPTIONAL MATCH (l)-[:EVIDENCED_BY]->(a:Ad) "
+    "RETURN l.island AS island, l.polarity AS polarity, l.text AS lesson, l.gene_key AS gene_key, "
+    "l.gene_value AS gene_value, l.wins AS wins, l.total AS total, l.idea AS idea, l.run_id AS run_id, "
+    "l.source AS source, count(a) AS evidence_ads ORDER BY island, wins DESC LIMIT 200"
+)
+CROSS_IDEA_GENES_CYPHER = (
+    "MATCH (a:Ad)-[:HAS_GENE]->(g:Gene) "
+    "WHERE g.key IN ['emotion', 'format', 'audience_lens'] "
+    "AND a.fate IN ['survived', 'finalist', 'killed_predator', 'culled', 'vetoed'] "
+    "WITH a.island AS island, g.key AS key, g.value AS value, count(a) AS n, "
+    "sum(CASE WHEN a.fate IN ['survived', 'finalist'] THEN 1 ELSE 0 END) AS wins, "
+    "count(DISTINCT a.run_id) AS runs, count(DISTINCT a.idea) AS ideas "
+    "WHERE n >= 2 "
+    "RETURN island, key, value, wins, n, 1.0 * wins / n AS win_rate, runs, ideas "
+    "ORDER BY win_rate DESC, n DESC LIMIT 60"
+)
+
+_WS_RE = re.compile(r"\s+")
+_TOK_RE = re.compile(r"[a-z0-9']+")
+_PUNCT_RE = re.compile(r"[^a-z0-9' &/+-]+")
+
+
+def norm_text(v: Any) -> str:
+    return _WS_RE.sub(" ", str(v or "")).strip().lower()
+
+
+def norm_gene_value(v: Any) -> str:
+    """Cross-idea normalisation of a transferable gene value ("Nostalgic!" == "nostalgic")."""
+    return _WS_RE.sub(" ", _PUNCT_RE.sub(" ", norm_text(v))).strip()
+
+
+def lesson_strength(wins: int, total: int) -> float:
+    """Evidence strength: distance of the smoothed win rate from a coin flip, times log(1 + n)."""
+    total = max(0, int(total or 0))
+    wins = min(max(0, int(wins or 0)), total) if total else 0
+    p = (wins + 1) / (total + 2)
+    return abs(p - 0.5) * 2.0 * math.log1p(total) + 0.05
+
+
+def _tokens(text: str) -> set[str]:
+    return {t for t in _TOK_RE.findall(norm_text(text)) if len(t) > 2}
+
+
+def rank_lessons(rows: Iterable[dict[str, Any]], islands: list[str], idea: str,
+                 exclude_run_id: Optional[str] = None, limit: int = 12, now: Optional[float] = None) -> list[Lesson]:
+    """Shared by both banks. rows: lesson dicts (Lesson fields + created_at; island "" = global).
+    Keeps lessons from OTHER runs about one of `islands` or global; score = evidence strength x island
+    match (1.0 island, 0.8 global) x recency (half weight after ~3 days) x 0.9 for the same idea (prefer
+    transfer); near-identical texts (token Jaccard >= 0.8) are deduped keeping the best."""
+    now = now or time.time()
+    want = {i for i in islands or []}
+    same_idea = norm_text(idea)
+    scored: list[tuple[float, dict[str, Any]]] = []
+    seen_ids: set[str] = set()
+    for r in rows:
+        lid = str(r.get("id") or r.get("lid") or "")
+        if not lid or lid in seen_ids or not str(r.get("text") or "").strip():
+            continue
+        if exclude_run_id and r.get("run_id") == exclude_run_id:
+            continue
+        isl = r.get("island") or ""
+        if isl and want and isl not in want:
+            continue
+        seen_ids.add(lid)
+        s = lesson_strength(r.get("wins") or 0, r.get("total") or 0)
+        s *= 1.0 if isl else 0.8
+        age_h = max(0.0, (now - float(r.get("created_at") or now)) / 3600.0)
+        s *= 0.5 + 0.5 * math.exp(-age_h / 72.0)
+        if same_idea and norm_text(r.get("idea")) == same_idea:
+            s *= 0.9
+        scored.append((s, r))
+    scored.sort(key=lambda x: (-x[0], -float(x[1].get("created_at") or 0), str(x[1].get("text"))))
+    out: list[Lesson] = []
+    kept: list[set[str]] = []
+    for _, r in scored:
+        toks = _tokens(r.get("text") or "")
+        if any(toks and k and len(toks & k) / len(toks | k) >= 0.8 for k in kept):
+            continue
+        kept.append(toks)
+        out.append(lesson_from_row(r))
+        if len(out) >= max(1, int(limit)):
+            break
+    return out
+
+
+def lesson_from_row(r: dict[str, Any]) -> Lesson:
+    pol = r.get("polarity") if r.get("polarity") in ("works", "fails") else "works"
+    src = r.get("source") if r.get("source") in ("llm_distilled", "synthetic") else "llm_distilled"
+    return Lesson(id=str(r.get("id") or r.get("lid")), run_id=str(r.get("run_id") or ""), idea=str(r.get("idea") or ""),
+                  island=r.get("island") or None, polarity=pol, text=str(r.get("text") or ""),
+                  gene_key=r.get("gene_key") or None, gene_value=r.get("gene_value") or None,
+                  wins=int(r.get("wins") or 0), total=int(r.get("total") or 0),
+                  evidence_ad_ids=[str(x) for x in (r.get("evidence_ad_ids") or []) if x], source=src)
+
+
+def cross_stats_from_rows(rows: Iterable[dict[str, Any]], limit: int = 8) -> dict[str, list[dict[str, Any]]]:
+    """rows {key, value, n, wins} (any value spelling) -> {key: [{value, win_rate, n, wins}]} merged by
+    normalised value, sorted by smoothed win rate then n. win_rate is raw wins / n."""
+    agg: dict[tuple[str, str], dict[str, Any]] = {}
+    for r in rows:
+        key, n = r.get("key"), int(r.get("n") or 0)
+        nv = norm_gene_value(r.get("value"))
+        if key not in TRANSFER_KEYS or not nv or n <= 0:
+            continue
+        cur = agg.setdefault((key, nv), {"value": nv, "n": 0, "wins": 0})
+        cur["n"] += n
+        cur["wins"] += int(r.get("wins") or 0)
+    out: dict[str, list[dict[str, Any]]] = {}
+    for (key, _), x in agg.items():
+        x["win_rate"] = round(x["wins"] / x["n"], 4)
+        out.setdefault(key, []).append(x)
+    for key in out:
+        out[key].sort(key=lambda x: (-(x["wins"] + 1) / (x["n"] + 2), -x["n"], x["value"]))
+        out[key] = out[key][: max(1, int(limit))]
+    return out
+
+
+def _short(v: Any, n: int) -> str:
+    s = _WS_RE.sub(" ", str(v or "")).strip()
+    return s if len(s) <= n else s[: n - 1] + "…"
+
+
+def graph_label(ntype: str, p: dict[str, Any]) -> str:
+    """Short human text for a graph node."""
+    if ntype == "Ad":
+        h, sp = _short(p.get("headline"), 50), _short(p.get("species_name"), 30)
+        return f"{h} ({sp})" if h and sp else (h or sp or str(p.get("id") or ""))
+    if ntype == "Lesson":
+        return _short(f"{p.get('polarity') or 'works'}: {p.get('text') or ''}", 70)
+    if ntype in ("Finding", "Idea"):
+        return _short(p.get("text"), 60)
+    if ntype == "Gene":
+        return _short(f"{p.get('key')}: {p.get('value')}", 60)
+    if ntype == "Source":
+        return _short(p.get("title") or p.get("url"), 50)
+    if ntype == "Competitor":
+        return _short(p.get("name"), 40)
+    if ntype == "Island":
+        return str(p.get("name") or "")
+    if ntype == "IslandProfile":
+        return f"{p.get('island')} profile"
+    if ntype == "Run":
+        return str(p.get("id") or "")
+    return _short(p.get("name") or p.get("id"), 40)
+
+
+def graph_props(p: dict[str, Any], n: int = 300) -> dict[str, Any]:
+    out: dict[str, Any] = {}
+    for k, v in (p or {}).items():
+        if isinstance(v, str) and len(v) > n:
+            v = v[: n - 1] + "…"
+        elif isinstance(v, list):
+            v = [x[:n] if isinstance(x, str) else x for x in v[:50]]
+        out[str(k)] = v
+    return out
+
+
+def graph_payload(nodes: dict[str, dict[str, Any]], edges: list[dict[str, str]], cypher: str, ms: float,
+                  backend: str, limit: int) -> dict[str, Any]:
+    """Finalise a graph payload: drop dangling edges/duplicates, count types."""
+    ids = set(nodes)
+    seen: set[tuple[str, str, str]] = set()
+    es = []
+    for e in edges:
+        k = (e["source"], e["target"], e["type"])
+        if e["source"] in ids and e["target"] in ids and k not in seen:
+            seen.add(k)
+            es.append({"source": e["source"], "target": e["target"], "type": e["type"]})
+    counts: dict[str, int] = {}
+    for n in nodes.values():
+        counts[n["type"]] = counts.get(n["type"], 0) + 1
+    ecounts: dict[str, int] = {}
+    for e in es:
+        ecounts[e["type"]] = ecounts.get(e["type"], 0) + 1
+    return {"nodes": list(nodes.values()), "edges": es, "cypher": cypher, "ms": round(ms, 2), "backend": backend,
+            "counts": counts, "edge_counts": ecounts, "limit": limit, "truncated": False}
 
 
 class GeneBank(Protocol):
@@ -90,4 +291,23 @@ class GeneBank(Protocol):
 
     async def prior_insights(self, island: str, limit: int = 8) -> Insights:
         """Research findings whose inspired ads won vs died on this island, across ALL runs (see Insights)."""
+        ...
+
+    # ---- v3: cross-idea memory + graph view (CONTRACT §9) ---------------------------------------- #
+    async def commit_lessons(self, run: Run, lessons: list[Lesson]) -> str:
+        """ONE change: Lesson nodes + (Run)-[:LEARNED]->(Lesson), (Lesson)-[:ABOUT]->(Island),
+        (Lesson)-[:EVIDENCED_BY]->(Ad), (Lesson)-[:ABOUT_GENE]->(Gene). Returns a commit id."""
+        ...
+
+    async def prior_lessons(self, islands: list[str], idea: str, exclude_run_id: Optional[str] = None,
+                            limit: int = 12) -> list[Lesson]:
+        """Lessons from OTHER runs ranked by evidence strength, island match and recency (rank_lessons)."""
+        ...
+
+    async def cross_idea_stats(self, island: str) -> dict[str, list[dict[str, Any]]]:
+        """{gene_key: [{value, win_rate, n, wins}]} for TRANSFER_KEYS across ALL runs/ideas."""
+        ...
+
+    async def graph(self, scope: str = "all", run_id: Optional[str] = None, limit: int = 400) -> dict[str, Any]:
+        """{nodes: [{id, type, label, props}], edges: [{source, target, type}], cypher, ms, backend, counts}"""
         ...
