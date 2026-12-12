@@ -1,0 +1,254 @@
+"""Darwin Studio — shared data contract.
+
+"The message is the DNA, the video is the body."
+Evolution happens on the text Genome; rendering happens only for survivors.
+
+This file is the single source of truth for data shapes. Backend modules import
+from here; the frontend mirrors it in frontend/src/types.ts. Change it only with
+care: every event in runs/<run_id>/events.jsonl serialises these models.
+"""
+from __future__ import annotations
+
+import time
+import uuid
+from enum import Enum
+from typing import Any, Literal, Optional
+
+from pydantic import BaseModel, Field
+
+# --------------------------------------------------------------------------- #
+# Genes
+# --------------------------------------------------------------------------- #
+
+GENE_KEYS: list[str] = [
+    "hook",          # first line / opening beat
+    "angle",         # core value proposition
+    "emotion",       # tone: nostalgic, funny, aspirational, urgent...
+    "format",        # testimonial, demo, story, POV, before/after...
+    "visual_motif",  # the key image idea
+    "claim",         # the single factual claim (checked by the truth predator)
+    "cta",           # call to action
+    "audience_lens", # who it speaks to
+]
+GeneKey = Literal["hook", "angle", "emotion", "format", "visual_motif", "claim", "cta", "audience_lens"]
+
+
+class Genome(BaseModel):
+    hook: str
+    angle: str
+    emotion: str
+    format: str
+    visual_motif: str
+    claim: str
+    cta: str
+    audience_lens: str
+
+    def get(self, key: str) -> str:
+        return getattr(self, key)
+
+
+# --------------------------------------------------------------------------- #
+# Source labels — honesty rule: every score shows where it came from.
+# --------------------------------------------------------------------------- #
+
+JudgeKind = Literal["mirofish", "local_crowd", "brox", "room_vote", "predator_brand", "predator_truth"]
+
+SOURCE_LABELS: dict[str, str] = {
+    "mirofish": "Simulated crowd (MiroFish)",
+    "local_crowd": "Simulated panel (LLM fallback)",
+    "brox": "brox twins (real-person twins)",
+    "brox_manual": "brox twins (real-person twins) — imported by hand",
+    "room_vote": "Room vote (live audience)",
+    "predator_brand": "Predator: brand-safety agent (LLM)",
+    "predator_truth": "Predator: truth/claims agent (LLM)",
+}
+
+# --------------------------------------------------------------------------- #
+# Brief & breeder settings
+# --------------------------------------------------------------------------- #
+
+
+class Brief(BaseModel):
+    product: str = "Winter spiced oat-milk latte"
+    brand: str = "Ember & Oak (London specialty café)"
+    audience_notes: str = "Commuters and locals who value craft coffee, warmth and neighbourhood spaces."
+    brand_rules: list[str] = Field(default_factory=lambda: [
+        "Tone is warm and local",
+        "No health claims",
+        "No discount or price-promotion language",
+    ])
+    banned_claims: list[str] = Field(default_factory=lambda: [
+        "health benefits", "boosts immunity", "cheapest", "% off", "free",
+    ])
+    locked_genes: dict[str, str] = Field(default_factory=dict)  # gene key -> fixed value
+    islands: list[str] = Field(default_factory=lambda: ["UK", "Japan", "US"])
+    population_per_island: int = 10   # 3 islands x 10 = the 30-card wall
+    generations: int = 3
+    product_image_url: Optional[str] = None  # if set, fal edit endpoint puts the real product in renders
+
+
+class BreederSettings(BaseModel):
+    selection_pressure: float = 0.5   # 0 = gentle (keep many, big tournaments are small), 1 = brutal
+    elite_count: int = 2              # per island, copied unchanged into next gen
+    parents_count: int = 6            # per island, picked by tournament selection
+    mutation_rate: float = 0.3        # probability each child gets >=1 mutated gene
+    exploration: float = 0.25         # share of mutations drawn at random instead of gene-bank priors
+    judge: Literal["auto", "local_crowd", "mirofish"] = "auto"  # auto = mirofish with fallback
+    auto_approve: bool = False        # if False, run pauses at the human gate every generation
+    migrate_every: int = 2            # migrate 1 elite between islands every N generations (0 = off)
+    render_survivors: bool = False    # fal key images for survivors (costs money; ask before big batches)
+
+
+# --------------------------------------------------------------------------- #
+# Ads & reactions
+# --------------------------------------------------------------------------- #
+
+
+class AdStatus(str, Enum):
+    alive = "alive"
+    dead = "dead"
+    rescued = "rescued"
+    vetoed = "vetoed"
+
+
+KilledBy = Literal["predator_brand", "predator_truth", "selection", "human_veto"]
+Origin = Literal["seed", "crossover", "mutation", "elite", "migrant"]
+
+
+class Asset(BaseModel):
+    kind: Literal["image", "video"] = "image"
+    url: str                       # local served path, e.g. /runs/<run_id>/assets/<file>.png
+    source_url: Optional[str] = None  # original fal URL (may expire)
+    model: str = ""                # fal endpoint id, or "placeholder"
+    prompt: str = ""
+    cost_usd: float = 0.0
+
+
+class Reaction(BaseModel):
+    ad_id: str
+    judge: str                      # human-readable SOURCE_LABELS value
+    judge_kind: JudgeKind
+    island: Optional[str] = None
+    score: float                    # 0..1
+    metrics: dict[str, float] = Field(default_factory=dict)  # spread, sentiment, appeal, believability, clarity, brand_fit, intent
+    quote: Optional[str] = None     # persona one-liner / interview quote / predator reason
+    persona: Optional[str] = None   # who said it (simulated persona name, or "brox twin, UK, 34")
+    provenance: Optional[str] = None  # e.g. "brox Decision Driver (imported by hand)", "MiroFish sim <id> round 3"
+    simulated: bool = True          # False ONLY for brox twins and room votes
+
+
+class Ad(BaseModel):
+    id: str = Field(default_factory=lambda: "ad_" + uuid.uuid4().hex[:8])
+    run_id: str
+    generation: int
+    island: str
+    parents: list[str] = Field(default_factory=list)
+    origin: Origin = "seed"
+    mutated_genes: list[str] = Field(default_factory=list)
+    genome: Genome
+    headline: str
+    script: str                    # <= 60 words
+    species_name: str              # e.g. "Espresso sentimentalis"
+    status: AdStatus = AdStatus.alive
+    fitness: dict[str, float] = Field(default_factory=dict)  # judge_kind -> 0..1
+    cause_of_death: Optional[str] = None
+    killed_by: Optional[KilledBy] = None
+    assets: list[Asset] = Field(default_factory=list)
+    cost_usd: float = 0.0          # LLM + render spend attributed to this ad
+    created_at: float = Field(default_factory=time.time)
+
+    @property
+    def primary_fitness(self) -> float:
+        for k in ("mirofish", "local_crowd"):
+            if k in self.fitness:
+                return self.fitness[k]
+        return 0.0
+
+
+# --------------------------------------------------------------------------- #
+# Generations, finals, runs
+# --------------------------------------------------------------------------- #
+
+GenerationStatus = Literal["breeding", "screening", "judging", "awaiting_approval", "approved", "committed"]
+
+
+class Generation(BaseModel):
+    index: int
+    status: GenerationStatus = "breeding"
+    ad_ids: list[str] = Field(default_factory=list)
+    commits: dict[str, str] = Field(default_factory=dict)  # island -> TuringDB commit id
+    judge_used: Optional[str] = None                       # SOURCE_LABELS value actually used
+    fallback_used: bool = False
+    duration_s: float = 0.0
+
+
+class Finals(BaseModel):
+    finalist_ids: list[str] = Field(default_factory=list)  # top 3 overall
+    labels: dict[str, str] = Field(default_factory=dict)   # "A"/"B"/"C" -> ad_id (blind for the room)
+    votes: dict[str, int] = Field(default_factory=dict)    # label -> count
+    voting_open: bool = False
+    brox_imported: bool = False
+    brox_source: Optional[Literal["manual", "api"]] = None
+
+
+RunStatus = Literal["created", "running", "awaiting_approval", "finals", "finished", "error"]
+
+
+class Run(BaseModel):
+    id: str = Field(default_factory=lambda: "run_" + time.strftime("%H%M%S") + "_" + uuid.uuid4().hex[:4])
+    brief: Brief
+    settings: BreederSettings = Field(default_factory=BreederSettings)
+    status: RunStatus = "created"
+    current_generation: int = -1
+    generations: list[Generation] = Field(default_factory=list)
+    ads: dict[str, Ad] = Field(default_factory=dict)
+    finals: Finals = Field(default_factory=Finals)
+    parent_run_id: Optional[str] = None       # set for forks / rollbacks
+    forked_from_generation: Optional[int] = None
+    cost_usd_total: float = 0.0
+    created_at: float = Field(default_factory=time.time)
+
+
+# --------------------------------------------------------------------------- #
+# Events — append-only log, the source of truth for live UI AND replay.
+# See docs/CONTRACT.md for the payload of every event type.
+# --------------------------------------------------------------------------- #
+
+EventType = Literal[
+    "run_started",          # {run: Run (without ads)}
+    "run_forked",           # {parent_run_id, from_generation, reason}
+    "generation_started",   # {generation, phase: "seed"|"breed"}
+    "ad_born",              # {ad: Ad}
+    "gen_seeded",           # {generation, ad_ids, count}
+    "predator_verdict",     # {ad_id, predator: "predator_brand"|"predator_truth", verdict: "pass"|"kill", reason}
+    "ad_killed",            # {ad_id, generation, killed_by, cause_of_death}
+    "feed_post",            # {ad_id, island, actor, action: "post"|"repost"|"reply"|"like"|"ignore", text}  (MiroFish feed / panel chatter)
+    "ad_scored",            # {ad_id, reaction: Reaction, fitness: {judge_kind: score}}
+    "judging_done",         # {generation, island, judge, judge_kind, duration_s, fallback_used, note}
+    "awaiting_approval",    # {generation, summary: {island: {alive, dead, best_fitness, mean_fitness}}}
+    "human_veto",           # {ad_id, lineage_ad_ids, reason}
+    "human_rescue",         # {ad_id, reason}
+    "human_lock_gene",      # {gene, value | null (= unlock), reason}
+    "human_set_pressure",   # {settings: BreederSettings (full), changed: {...}, reason}
+    "human_approve",        # {generation, reason}
+    "selection_done",       # {generation, island, elites, parents, culled}
+    "ad_culled",            # {ad_id, generation, cause_of_death}   (killed by selection, not predators)
+    "generation_committed", # {generation, commits: {island: commit_id}, stats: {island: {best, mean, alive}}}
+    "asset_rendered",       # {ad_id, asset: Asset}
+    "cost_update",          # {delta_usd, total_usd, item, category: "llm"|"render"|"scrape"}
+    "finals_started",       # {finals: Finals}
+    "finals_exported",      # {text}
+    "finals_imported",      # {reactions: [Reaction], source: "manual"|"api"}
+    "vote_cast",            # {label, votes: {label: count}}
+    "run_finished",         # {winner_id, stats: {ads_bred, opinions, generations, minutes, cost_usd}}
+    "genebank_query",       # {name, cypher, rows, ms}
+    "log",                  # {level: "info"|"warn"|"error", message}
+]
+
+
+class Event(BaseModel):
+    seq: int
+    ts: float = Field(default_factory=time.time)
+    run_id: str
+    type: EventType
+    data: dict[str, Any] = Field(default_factory=dict)
