@@ -2,12 +2,13 @@
 // Automated, read-only screen recording of the Darwin Studio demo (<= 2:00).
 //
 //   cd .scratch/rec && npm i playwright@1.66.0      # matches cached chromium build 1259
-//   NODE_PATH=.scratch/rec/node_modules node scripts/record_demo.mjs --run run_151910_b1cd \
-//       [--finals-run <id>] [--prior-runs] [--base http://localhost:8000] [--out demo/darwin_studio_demo.mp4]
+//   NODE_PATH=.scratch/rec/node_modules node scripts/record_demo.mjs --run <run_id> \
+//       [--prior-runs] [--base http://localhost:8000] [--out demo/darwin_studio_demo.mp4]
 //
 // Safety: every non-GET request is aborted at the network layer, so the video can never
 // mutate a run (no votes, no queries recorded, no breeder actions). Only page navigation,
-// hovering, scrolling and opening/closing the ad modal.
+// hovering, scrolling, opening the ad / winner pop-ups and playing the existing video.
+// Never clicks "Make the video" or any action button.
 import { createRequire } from 'node:module'
 import { execFileSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -33,10 +34,11 @@ const arg = (k, d) => {
 }
 const RUN = arg('--run')
 if (!RUN || RUN === true) {
-  console.error('usage: record_demo.mjs --run <run_id> [--finals-run <id>] [--prior-runs] [--base URL] [--out file.mp4]')
+  console.error('usage: record_demo.mjs --run <run_id> [--prior-runs] [--base URL] [--out file.mp4]')
   process.exit(2)
 }
-const FINALS_RUN = typeof arg('--finals-run') === 'string' ? arg('--finals-run') : RUN
+// --dev: test the beats against the built-in /dev fixture instead of /run/<id> (not for the real take)
+const RP = arg('--dev', false) ? '/dev' : `/run/${RUN}`
 const PRIOR_RUNS = !!arg('--prior-runs', false) // gene bank: show the whole bank (all runs) instead of this idea only
 const BASE = (typeof arg('--base') === 'string' ? arg('--base') : 'http://localhost:8000').replace(/\/$/, '')
 const OUT = path.resolve(typeof arg('--out') === 'string' ? arg('--out') : path.join(ROOT, 'demo/darwin_studio_demo.mp4'))
@@ -168,8 +170,8 @@ async function moveTo(x, y, ms = 700) {
 }
 async function boxOf(loc) {
   try {
-    await loc.first().scrollIntoViewIfNeeded({ timeout: 2500 })
-    return await loc.first().boundingBox({ timeout: 2500 })
+    await loc.first().scrollIntoViewIfNeeded({ timeout: 1200 })
+    return await loc.first().boundingBox({ timeout: 1000 })
   } catch {
     return null
   }
@@ -281,160 +283,249 @@ try {
   idea = r?.brief?.idea || r?.run?.brief?.idea || idea
 } catch {}
 
-// Beat 1 — landing (0:00–0:13)
+// Beat 1 — landing (~6 s)
 await go('/')
 await sleep(400)
 const leadIn = (Date.now() - tStart) / 1000 // everything before this is a blank page: trimmed
 let b = Date.now()
 log('landing')
 await moveTo(700, 520, 500)
-await caption('Darwin Studio', "We don't generate an ad. We breed one.", 'Ads compete, the weak die, survivors breed — over generations.')
-await sleep(2600)
-await scrollBy(1000, 2000)
-await caption('How it works', '1 idea in → research → a crowd reacts → predators kill → survivors breed', 'Repeat until one ad is left, then everything is written to TuringDB.')
+await caption('Darwin Studio', "We don't generate an ad. We breed one.", 'Ads compete, the weak die, survivors breed — then the winner becomes a 20-second video.')
 await sleep(2200)
-await scrollBy(1100, 2200)
-await sleep(800)
-await until(b, 11)
+await scrollBy(1000, 1800)
+await until(b, 6)
 
-// Beat 2 — /new, type the idea, do not submit (0:13–0:23)
+// Beat 2 — /new, type the idea, do not submit (~7 s)
 b = Date.now()
 log('new')
 await go('/new')
-await caption('Step 1', 'One idea in — that is the only input', 'Typed here, not submitted: the rest of this video replays a finished recorded run.')
+await caption('Step 1', 'One idea in — that is the only input', 'Typed here, not submitted. From here the run is hands-free.')
 const ta = page.locator('textarea').first()
-if (await click(ta, 700)) {
+if (await click(ta, 600)) {
   await ta.fill('').catch(() => {})
-  await page.keyboard.type(idea, { delay: 20 })
+  await page.keyboard.type(idea, { delay: 14 })
 }
-await until(b, 9)
+await until(b, 7)
 
-// Beat 3 — replay burst, evolution at 20x (0:23–0:30)
+// Beat 3 — replay burst, evolution at 20x (~6 s)
 b = Date.now()
 log('replay')
 await go(`/replay/${RUN}/wall?speed=20`, 'domcontentloaded')
-await caption('Replay ×20', 'Evolution happening: generations bred, judged and culled', 'A recorded run replayed from its event log, read-only.')
-await sleep(2500)
-await scrollBy(500, 1800)
-await until(b, 7)
+await caption('Replay ×20', 'Research → 3 generations → finals → scripts → voice → video', 'A recorded run replayed from its event log, read-only.')
+await sleep(2200)
+await scrollBy(500, 1600)
+await until(b, 6)
 
-// Beat 4 — research (0:30–0:41)
+// Beat 4 — research (~8 s)
 b = Date.now()
 log('research')
-await go(`/run/${RUN}/research`)
-await caption('The agents research the market', '1 idea in → the agents research the market (Firecrawl)', 'Real sources are read, cited and written into the TuringDB gene bank, with lessons from earlier runs.')
-await sleep(2000)
-await scrollBy(650, 2000)
-await sleep(1500)
-await scrollBy(650, 2000)
-await until(b, 10)
+await go(`${RP}/research`)
+await caption('Research', 'The agents research the market (Firecrawl)', 'Real sources are read, cited and written into the TuringDB gene bank, with lessons from earlier runs.')
+await sleep(1800)
+await scrollBy(650, 1800)
+await sleep(1000)
+await scrollBy(650, 1800)
+await until(b, 8)
 
-// Beat 5 — crowd (0:41–0:50)
+// Beat 5 — crowd room, hover two people (~9 s)
 b = Date.now()
 log('crowd')
 await scrollTop()
 await tab('Crowd')
-await caption('The crowd', '20 digital twins per market — simulated, stored as TuringDB nodes', 'AI personas, not real people, labelled SIM everywhere. They are reused across runs.')
-await sleep(2200)
-await scrollBy(600, 2000)
-await until(b, 8)
+await caption('The crowd', 'Digital twins per market — simulated, stored as TuringDB nodes', 'AI personas, not real people, labelled SIM everywhere. They are reused across runs.')
+await sleep(1200)
+{
+  // pick two figures in the upper half of the room (clear of the caption), left and right;
+  // positions are re-read right before and after each move (the room can still be settling)
+  const ptOf = (i) =>
+    page
+      .evaluate((i) => {
+        const g = document.querySelectorAll('.crowd-room g.stick')[i]
+        const r = g && g.querySelector('rect.hit').getBoundingClientRect()
+        return r && r.width ? { x: r.left + r.width / 2, y: r.top + r.height * 0.45 } : null
+      }, i)
+      .catch(() => null)
+  const idx = await page
+    .evaluate(() =>
+      [...document.querySelectorAll('.crowd-room g.stick rect.hit')]
+        .map((r, i) => ({ i, r: r.getBoundingClientRect() }))
+        .filter(({ r }) => r.width && r.top > 300 && r.bottom < 720)
+        .sort((a, b) => a.r.left - b.r.left)
+        .map(({ i }) => i),
+    )
+    .catch(() => [])
+  if (idx.length) {
+    for (const i of [idx[Math.floor(idx.length * 0.25)], idx[Math.floor(idx.length * 0.7)]]) {
+      let p = await ptOf(i)
+      if (!p) continue
+      await moveTo(p.x, p.y, 900)
+      p = (await ptOf(i)) || p
+      await page.mouse.move(p.x, p.y)
+      mouse = p
+      await sleep(2300)
+    }
+  } else await scrollBy(600, 2000)
+}
+await until(b, 9)
 
-// Beat 6 — wall + one ad modal (0:50–1:04)
+// Beat 6 — wall + one ad modal (~10 s)
 b = Date.now()
 log('wall')
+await moveTo(960, 300, 300)
 await tab('Wall')
-await caption('Selection', 'Predators kill rule-breakers · crowd + Jev judge · the breeder decides', 'Jev is an independent AI judge. A human breeder can veto, rescue and approve.')
-await sleep(1400)
+await caption('Selection', 'Predators kill rule-breakers · crowd + Jev judge · survivors breed', 'Jev is an independent AI judge. A human breeder can veto, rescue and approve.')
+await sleep(1200)
 const cards = page.locator('.cards .card')
-await hover(cards.nth(1), 600)
-await sleep(300)
 if (await click(cards.nth(0), 600)) {
   await sleep(900)
   await caption('Every ad has a genome', 'Its genes, crowd vs Jev scores, and what inspired it', null)
-  await moveTo(1200, 600, 600)
-  await scrollBy(500, 1800, '.modal')
-  await sleep(1300)
-  await scrollBy(600, 1800, '.modal')
-  await sleep(700)
+  await moveTo(1200, 600, 500)
+  await scrollBy(500, 1600, '.modal')
+  await sleep(1200)
   await page.keyboard.press('Escape').catch(() => {})
-  if (await page.locator('.modal').count()) await click(page.locator('.modal .close'), 500)
+  if (await page.locator('.modal').count()) await click(page.locator('.modal .close'), 400)
 }
-await until(b, 14)
+await until(b, 10)
 
-// Beat 7 — lineage + quality chart (1:04–1:14)
+// Beat 7 — lineage + quality chart (~7 s)
 b = Date.now()
 log('tree')
 await page.locator('.modal').count().then((n) => n && page.mouse.click(30, 1050)).catch(() => {})
 await tab('Lineage')
 await caption('Lineage', 'Quality climbs across generations', 'The family tree of every ad, and the best score per generation.')
-await sleep(1500)
+await sleep(1200)
 const chart = page.locator('svg.chart')
 if (await boxOf(chart)) {
-  await hover(chart, 700)
-  await sleep(1200)
-  await moveTo(mouse.x + 300, mouse.y - 40, 1500)
+  await hover(chart, 600)
+  await sleep(900)
+  await moveTo(mouse.x + 300, mouse.y - 40, 1400)
 } else await scrollBy(700, 2000)
+await until(b, 7)
+
+// Beat 8 — islands world map, click UK, back (~9 s)
+b = Date.now()
+log('islands')
+await scrollTop()
+await tab('Islands')
+await caption('Islands', 'Same brief, different cultures — species evolve apart', 'Each market is an island; the best ideas migrate between them.')
+await sleep(1100)
+{
+  const pins = page.locator('g.im-pin')
+  let uk = pins.filter({ hasText: /^\s*(UK|United Kingdom)/ })
+  if (!(await uk.count().catch(() => 0))) uk = pins
+  if (await uk.count().catch(() => 0)) {
+    await hover(uk.first().locator('circle'), 900)
+    await sleep(700)
+    if (await click(uk.first().locator('circle'), 200)) {
+      await sleep(2200)
+      const back = page.locator('button', { hasText: '← World' })
+      if (await boxOf(back)) {
+        await click(back, 700)
+        await sleep(800)
+      }
+    }
+  } else await scrollBy(500, 1800)
+}
 await until(b, 9)
 
-// Beat 8 — gene bank graph (1:14–1:28)
+// Beat 9 — gene bank graph (~9 s)
 b = Date.now()
 log('genebank')
 await scrollTop()
 await tab('Gene bank')
-await caption('Memory', 'Every run feeds one TuringDB graph — the next idea starts smarter', 'Ideas, lessons, twins and ads as nodes. Evolution forgets. Our studio doesn\'t.')
+await caption('Memory', 'Every run feeds one TuringDB graph — the next idea starts smarter', "Ideas, lessons, twins and ads as nodes. Evolution forgets. Our studio doesn't.")
 if (PRIOR_RUNS) {
   const allBtn = page.locator('button.sm', { hasText: /^(all|All|All runs|whole bank)/ })
   if (await allBtn.count()) await click(allBtn, 600) // scope toggle: a GET, not a query
 }
-await sleep(2300)
-// drift the cursor over the graph while it settles
-await moveTo(900, 520, 1200)
-await moveTo(1150, 600, 1300)
-await sleep(600)
-// show the named query panel (running it is a POST, so only hover its button)
+await sleep(1500)
+await moveTo(900, 520, 1000)
+await moveTo(1150, 600, 1000)
+await sleep(500)
+// the named query panel (running it is a POST, so only hover its button)
 const q = page.locator('button', { hasText: 'Run crowd_vs_jev' })
 if (await boxOf(q)) {
-  await hover(q, 800)
-  await sleep(1300)
-} else await scrollBy(700, 2000)
-await until(b, 12)
+  await hover(q, 700)
+  await sleep(900)
+}
+await until(b, 9)
 
-// Beat 9 — finals + vote QR (1:28–1:42)
+// Beat 10 — scripts: ten ways to say it, the chosen one, timeline + ElevenLabs voice (~13 s)
+b = Date.now()
+log('scripts')
+await scrollTop()
+await tab('Scripts')
+await caption('Scripts', 'Ten ways to say it — written by Claude, ranked by the twins + Jev', 'The best is chosen and given a matched ElevenLabs voice. All scores are simulated.')
+await sleep(1600)
+{
+  const chosen = page.locator('.scr-card.chosen')
+  const anyCard = page.locator('.scr-card')
+  const target = (await chosen.count().catch(() => 0)) ? chosen : anyCard
+  if (await click(target.first(), 800)) {
+    await sleep(1200)
+    const blks = page.locator('.scr-detail .scr-tl-blk')
+    const nb = await blks.count().catch(() => 0)
+    if (nb) {
+      await caption('The chosen script', 'Scene by scene: shots, on-screen text and the voice-over', null)
+      for (let i = 0; i < Math.min(nb, 2); i++) {
+        await hover(blks.nth(i), 600)
+        await sleep(900)
+      }
+    }
+    const voice = page.locator('.scr-detail .scr-voice')
+    if (await boxOf(voice)) {
+      await caption('The voice', 'Voice by ElevenLabs, matched to the script’s voice brief', null)
+      await hover(voice, 800)
+      await sleep(2000)
+    }
+  } else await scrollBy(500, 1800)
+}
+await until(b, 13)
+
+// Beat 11 — finals podium, then #1 → the pop-up with the 20 s video playing (~18 s)
 b = Date.now()
 log('finals')
-await go(`/run/${FINALS_RUN}/finals`)
-await caption('Finals', 'The room votes on the finalists', 'Three finalists, shown blind as A / B / C. Phones scan the QR and vote.')
-await sleep(2600)
-// the QR panel ("Vote now") further down the finals screen
-const qrPanel = page.locator('.panel', { has: page.locator('h3', { hasText: 'Vote now' }) })
-if (await hover(qrPanel, 900)) await sleep(2200)
-else await scrollBy(600, 2000)
-await until(b, 9)
-// the phone vote page, only if a vote is actually open (otherwise it is an empty "not open yet" page)
-let voteOpen = false
-try {
-  voteOpen = !!(await (await fetch(`${BASE}/api/vote/current`)).json())?.open
-} catch {}
-if (voteOpen) {
-  b = Date.now()
-  log('vote')
-  await go('/vote')
-  await caption('The vote page', 'What the room sees on their phones', 'Shown read-only here: no vote is cast in this recording.')
-  await moveTo(960, 600, 800)
-  await until(b, 4.5)
+await scrollTop()
+await tab('Finals')
+await caption('Finals', 'The podium — three finalists, #1 in the centre', 'Ranked by the simulated crowd and Jev; the room can vote too.')
+await sleep(2200)
+let opened = false
+{
+  const first = page.locator('.podium-card.first')
+  if (await click(first, 900)) opened = true
+  else {
+    // no podium yet: fall back to /winner, which opens the current leader if there is one
+    await go(`${RP}/winner`, 'domcontentloaded')
+    await sleep(1500)
+    opened = !!(await page.locator('.modal').count().catch(() => 0))
+  }
 }
+if (opened && (await page.locator('.modal').count().catch(() => 0))) {
+  await sleep(900)
+  await caption('The winner', 'The whole idea — and its 20-second video', 'Video by fal · script by Claude · voice by ElevenLabs. AI-generated, labelled as such.')
+  const vid = page.locator('.modal video')
+  if (await vid.count().catch(() => 0)) {
+    // bring the video into view inside the modal, then play it (no audio track in the recording)
+    await vid.first().evaluate((v) => v.scrollIntoView({ behavior: 'smooth', block: 'center' })).catch(() => {})
+    await sleep(900)
+    const from = page.locator('.modal .winner-video .small', { hasText: 'From script' })
+    if (await boxOf(from)) {
+      await hover(from, 700)
+      await sleep(1000)
+    }
+    await vid.first().evaluate((v) => { v.muted = true; v.currentTime = 0; return v.play().catch(() => {}) }).catch(() => {})
+    await hover(vid, 800)
+    // ~10 s of playback, shortened if earlier beats ran long so the title card still fits
+    const used = (Date.now() - tStart) / 1000 - leadIn
+    await sleep(Math.max(5000, Math.min(10000, (MAX_S - 6 - used) * 1000)))
+  } else {
+    await scrollBy(600, 2000, '.modal')
+    await sleep(2500)
+  }
+} else await sleep(2000)
+await until(b, 17)
 
-// Beat 10 — winner (1:42–1:51)
-b = Date.now()
-log('winner')
-await go(`/run/${FINALS_RUN}/winner`)
-await caption('The winner', 'One ad survives — with its genome and the lessons it taught the studio', null)
-await sleep(2000)
-await scrollBy(600, 2000)
-await sleep(1000)
-await until(b, 8)
-
-// Beat 11 — closing title card (1:51–1:57)
+// Beat 12 — closing title card
 log('card')
 await caption(null)
 await page.evaluate(() => { const c = document.getElementById('__cur'); if (c) c.style.display = 'none' }).catch(() => {})
