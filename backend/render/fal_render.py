@@ -27,7 +27,7 @@ from backend.models import Ad, Asset, Brief
 
 log = logging.getLogger(__name__)
 
-DEFAULT_IMAGE_MODEL = "fal-ai/gemini-25-flash-image"
+DEFAULT_IMAGE_MODEL = "fal-ai/flux/schnell"  # cheapest (~$0.003/image); FAL_IMAGE_MODEL=fal-ai/gemini-25-flash-image for quality
 DEFAULT_EDIT_MODEL = "fal-ai/gemini-25-flash-image/edit"
 DEFAULT_VIDEO_MODEL = "fal-ai/minimax/hailuo-02-fast/image-to-video"
 DEFAULT_BUDGET_USD = 5.0
@@ -361,7 +361,11 @@ async def _render_key_image_locked(ad: Ad, brief: Brief, run_dir: Path) -> Asset
 
     use_edit = bool(brief.product_image_url)
     model = edit_model() if use_edit else image_model()
-    args: dict = {"prompt": prompt, "num_images": 1, "aspect_ratio": "16:9", "output_format": "png"}
+    if "schnell" in model or "z-image" in model or "flux-2" in model:
+        # FLUX / Z-Image family: image_size enum instead of aspect_ratio (docs/research/fal.md)
+        args: dict = {"prompt": prompt, "num_images": 1, "image_size": "landscape_16_9", "output_format": "jpeg"}
+    else:
+        args = {"prompt": prompt, "num_images": 1, "aspect_ratio": "16:9", "output_format": "png"}
     if use_edit:
         args["image_urls"] = [brief.product_image_url]
     cost = estimate_render_cost(1, model)

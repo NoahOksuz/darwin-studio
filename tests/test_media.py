@@ -90,6 +90,7 @@ def test_fal_render_cache_and_ledger(tmp_path, fake_fal, monkeypatch):
 
 def test_budget_guard(tmp_path, fake_fal, monkeypatch):
     monkeypatch.setenv("FAL_BUDGET_USD", "0.05")
+    monkeypatch.setenv("FAL_IMAGE_MODEL", "fal-ai/gemini-25-flash-image")  # $0.04/image
     (tmp_path / "fal_spend.json").write_text(json.dumps({"total_usd": 0.03, "items": []}))
     with pytest.raises(FalBudgetExceeded):
         asyncio.run(render_key_image(_ad("ad_b"), Brief(), tmp_path / "run_t"))
