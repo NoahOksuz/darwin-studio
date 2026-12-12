@@ -85,7 +85,7 @@ def test_health_and_defaults(client):
                     "research_provider", "elevenlabs"}
     assert "key" not in json.dumps(h).lower()
     d = client.get("/api/defaults").json()
-    assert d["brief"]["islands"] == ["UK", "Japan", "US"] and "selection_pressure" in d["settings"]
+    assert d["brief"]["islands"] == ["UK", "US"] and "selection_pressure" in d["settings"]
 
 
 def test_full_run_state_events_replay(client):
