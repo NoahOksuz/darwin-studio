@@ -7,7 +7,7 @@
 .crowd-room .room-label { font: 600 15px var(--sans); letter-spacing: 0.08em; text-transform: uppercase; }
 .crowd-room .room-sub { font: italic 13px var(--serif); fill: var(--muted); }
 .crowd-room .stick { cursor: pointer; transition: transform 0.15s ease; transform-box: fill-box; transform-origin: 50% 100%; }
-.crowd-room .stick:hover, .crowd-room .stick.on { transform: translateY(-4px) scale(1.08); }
+.crowd-room .stick:hover, .crowd-room .stick.on { transform: scale(1.08); }
 .crowd-room .stick .body { fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
 .crowd-room .stick .dress { stroke: var(--ink); stroke-width: 2.4; stroke-linejoin: round; }
 .crowd-room .stick .head { stroke: var(--ink); stroke-width: 2.4; }

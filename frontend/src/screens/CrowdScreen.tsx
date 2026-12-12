@@ -61,9 +61,9 @@ function Stick({ p, on, onEnter, onLeave, onClick }: { p: Placed; on: boolean; o
   const armY = -h * 0.48 + (hair % 3) * 2
   const legW = h * 0.12
   return (
+    <g transform={`translate(${p.x.toFixed(1)},${p.y.toFixed(1)})`}>
     <g
       className={'stick' + (on ? ' on' : '')}
-      transform={`translate(${p.x.toFixed(1)},${p.y.toFixed(1)})`}
       onMouseEnter={onEnter}
       onMouseLeave={onLeave}
       onClick={(e) => {
@@ -96,6 +96,7 @@ function Stick({ p, on, onEnter, onLeave, onClick }: { p: Placed; on: boolean; o
       )}
       {female && hair % 2 === 1 && <circle className="hair" cx={r * 0.2} cy={headY - r * 1.15} r={r * 0.45} />}
       {on && <circle className="badge" cx={0} cy={-h - r * 0.9} r={4} fill="var(--violet)" />}
+    </g>
     </g>
   )
 }
