@@ -1,6 +1,9 @@
 """Backfill the TuringDB gene bank from every recorded run (runs/*/events.jsonl).
 
 Gives the "big query" (hooks_japan_not_uk, top_genes_by_island, ...) history across runs.
+v2 logs also carry the research phase (research_source/finding/competitor/profile, brief_derived,
+human_drop_finding, human_approve_research) and Ad.inspired_by: those become Idea/Source/Finding/Competitor/
+IslandProfile nodes and INSPIRED_BY edges in the same per-run change (winning_insights, prior_insights).
 One TuringDB change per run (~150 MB on disk each: TuringDB pre-allocates per-property segment files), idempotent: nodes are MERGEd by ids, and runs
 already in the bank are skipped unless --force.
 
@@ -97,7 +100,10 @@ def main(argv: list[str] | None = None) -> int:
             print(f"  ! {run_id}: ingest failed: {e}")
             continue
         n_ads = sum(1 for ev in events if ev.type == "ad_born")
-        print(f"  + {run_id}: {len(events)} events, {n_ads} ads -> commit {', '.join(commits.values())}")
+        n_fnd = sum(1 for ev in events if ev.type == "research_finding")
+        n_src = sum(1 for ev in events if ev.type == "research_source")
+        research = f", research: {n_fnd} findings / {n_src} sources" if n_fnd or n_src else ""
+        print(f"  + {run_id}: {len(events)} events, {n_ads} ads{research} -> commit {', '.join(commits.values())}")
         done += 1
     print(f"[backfill] ingested {done} run(s) in {time.time() - t0:.1f}s; bank now: {bank.stats()}")
     return 0

@@ -97,6 +97,15 @@ class ResilientGeneBank:
     async def export_seed_material(self, brief: Brief, island: str) -> str:
         return await self._call("export_seed_material", brief, island)
 
+    async def commit_research(self, run: Run) -> str:
+        if self.primary is not None:
+            # keep the memory shadow's research copy too, so a later fallback still has the dossier
+            await self.fallback.commit_research(run)
+        return await self._call("commit_research", run)
+
+    async def prior_insights(self, island: str, limit: int = 8) -> list:
+        return await self._call("prior_insights", island, limit)
+
 
 def get_genebank(mode: Optional[str] = None) -> Any:
     s = get_settings()

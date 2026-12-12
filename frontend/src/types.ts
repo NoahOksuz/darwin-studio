@@ -33,7 +33,76 @@ export const SOURCE_LABELS: Record<string, string> = {
   predator_truth: 'Predator: truth/claims agent (LLM)',
 }
 
+// ---- Research (CONTRACT §8 v2): the ONLY human input is the idea ----
+
+export const RESEARCH_CATEGORIES = ['demographics', 'competitors', 'seasonal', 'culture', 'channels', 'regulation'] as const
+export type ResearchCategory = (typeof RESEARCH_CATEGORIES)[number]
+export type ResearchProvider = 'firecrawl' | 'claude_web_search' | 'model_knowledge' | 'synthetic'
+export type ResearchSetting = 'auto' | ResearchProvider
+
+export const RESEARCH_PROVIDER_LABELS: Record<string, string> = {
+  firecrawl: 'Web research (Firecrawl) — sourced',
+  claude_web_search: 'Web research (Claude web search) — sourced',
+  model_knowledge: 'Model knowledge — UNSOURCED',
+  synthetic: 'Synthetic sample (offline) — not real research',
+}
+
+export interface Source {
+  id: string
+  url: string
+  title: string
+  island?: string | null
+  query: string
+  provider: ResearchProvider
+  snippet: string
+  fetched_at: number
+}
+
+export interface Finding {
+  id: string
+  island?: string | null
+  category: ResearchCategory
+  text: string
+  source_ids: string[]
+  confidence: number
+  provider: ResearchProvider
+  dropped: boolean
+}
+
+export interface Competitor {
+  name: string
+  island?: string | null
+  angle: string
+  source_ids: string[]
+  provider: ResearchProvider
+}
+
+export interface IslandProfile {
+  island: string
+  audience_notes: string
+  persona_hints: string[]
+  seasonal_context: string
+  cultural_notes: string
+  finding_ids: string[]
+}
+
+export interface ResearchDossier {
+  idea: string
+  provider: ResearchProvider
+  fallback_used: boolean
+  cached: boolean
+  sources: Source[]
+  findings: Finding[]
+  competitors: Competitor[]
+  islands: Record<string, IslandProfile>
+  credits_used: number
+  cost_usd: number
+  duration_s: number
+  approved: boolean
+}
+
 export interface Brief {
+  idea: string
   product: string
   brand: string
   audience_notes: string
@@ -58,6 +127,9 @@ export interface BreederSettings {
   auto_approve: boolean
   migrate_every: number
   render_survivors: boolean
+  research: ResearchSetting
+  research_queries_per_island: number
+  auto_approve_research: boolean
 }
 
 export type AdStatus = 'alive' | 'dead' | 'rescued' | 'vetoed'
@@ -96,6 +168,7 @@ export interface Ad {
   parents: string[]
   origin: Origin
   mutated_genes: string[]
+  inspired_by: string[]
   genome: Genome
   headline: string
   script: string
@@ -149,7 +222,11 @@ export interface Finals {
   brox_source?: 'manual' | 'api' | null
 }
 
-export type RunStatus = 'created' | 'running' | 'awaiting_approval' | 'finals' | 'finished' | 'error'
+export type RunStatus =
+  | 'created'
+  | 'researching'
+  | 'awaiting_research_approval'
+  | 'running' | 'awaiting_approval' | 'finals' | 'finished' | 'error'
 
 export interface Run {
   id: string
@@ -160,6 +237,7 @@ export interface Run {
   generations: Generation[]
   ads: Record<string, Ad>
   finals: Finals
+  research?: ResearchDossier | null
   parent_run_id?: string | null
   forked_from_generation?: number | null
   cost_usd_total: number
@@ -168,6 +246,17 @@ export interface Run {
 
 export type EventType =
   | 'run_started'
+  | 'research_started'
+  | 'research_query'
+  | 'research_source'
+  | 'research_finding'
+  | 'research_competitor'
+  | 'research_profile'
+  | 'brief_derived'
+  | 'research_done'
+  | 'research_awaiting_approval'
+  | 'human_drop_finding'
+  | 'human_approve_research'
   | 'run_forked'
   | 'generation_started'
   | 'ad_born'
@@ -207,7 +296,10 @@ export interface Event {
 
 // ---- defaults (mirror of the pydantic defaults; used only when the backend is offline) ----
 
+export const DEFAULT_IDEA = 'A London specialty café launching a winter drink'
+
 export const DEFAULT_BRIEF: Brief = {
+  idea: DEFAULT_IDEA,
   product: 'Winter spiced oat-milk latte',
   brand: 'Ember & Oak (London specialty café)',
   audience_notes: 'Commuters and locals who value craft coffee, warmth and neighbourhood spaces.',
@@ -230,6 +322,26 @@ export const DEFAULT_SETTINGS: BreederSettings = {
   auto_approve: false,
   migrate_every: 2,
   render_survivors: false,
+  research: 'auto',
+  research_queries_per_island: 5,
+  auto_approve_research: false,
+}
+
+export function emptyDossier(idea = ''): ResearchDossier {
+  return {
+    idea,
+    provider: 'synthetic',
+    fallback_used: false,
+    cached: false,
+    sources: [],
+    findings: [],
+    competitors: [],
+    islands: {},
+    credits_used: 0,
+    cost_usd: 0,
+    duration_s: 0,
+    approved: false,
+  }
 }
 
 export const EMPTY_FINALS: Finals = {

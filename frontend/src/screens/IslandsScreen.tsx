@@ -68,7 +68,10 @@ export function IslandsScreen() {
   const [big, setBig] = useState<(GenebankQueryResult & { clientMs: number }) | null>(null)
   const diffAct = useAction()
   const bigAct = useAction()
-  const lastStreamQuery = state.genebankQueries.at(-1)
+  const insAct = useAction()
+  const [ins, setIns] = useState<(GenebankQueryResult & { clientMs: number }) | null>(null)
+  const recordedInsights = [...state.genebankQueries].reverse().find((q) => q.name === 'winning_insights')
+  const lastStreamQuery = [...state.genebankQueries].reverse().find((q) => q.name !== 'winning_insights')
 
   return (
     <div className="col" style={{ gap: '1rem' }}>
@@ -90,6 +93,27 @@ export function IslandsScreen() {
                   {ISLAND_SUBTITLE[isl]}
                 </span>
               </div>
+              {state.research?.islands?.[isl] && (
+                <div className="profile-card" style={{ borderColor: c + '88', marginBottom: '0.6rem' }}>
+                  <div className="caps" style={{ color: c }}>
+                    Researched audience
+                  </div>
+                  <div className="small">{state.research.islands[isl].audience_notes}</div>
+                  {state.research.islands[isl].seasonal_context && (
+                    <div className="small" style={{ marginTop: '0.3rem' }}>
+                      <span className="caps" style={{ color: '#a8d47f' }}>
+                        Season
+                      </span>{' '}
+                      {state.research.islands[isl].seasonal_context}
+                    </div>
+                  )}
+                  {state.research.islands[isl].persona_hints?.length > 0 && (
+                    <div className="tiny muted" style={{ marginTop: '0.3rem' }}>
+                      Personas: {state.research.islands[isl].persona_hints.join(' · ')}
+                    </div>
+                  )}
+                </div>
+              )}
               <div className="tiny muted" style={{ marginBottom: '0.4rem' }}>
                 Dominant genes among {pool.length} living ads{latest >= 0 ? ` of gen ${latest}` : ''} (fitness-weighted)
               </div>
@@ -210,6 +234,43 @@ export function IslandsScreen() {
             </>
           )}
         </div>
+      </div>
+
+      <div className="panel col">
+        <div className="row">
+          <h3>Winning insights (gene bank)</h3>
+          <span className="small muted">research findings that inspired surviving ads — across every run in TuringDB</span>
+        </div>
+        <div className="row">
+          <button
+            className="primary"
+            disabled={insAct.busy || readOnly}
+            onClick={() =>
+              insAct.run(async () => {
+                const t0 = performance.now()
+                const r = await api.query('winning_insights', undefined, runId)
+                setIns({ ...r, clientMs: performance.now() - t0 })
+              })
+            }
+          >
+            Winning insights (gene bank)
+          </button>
+          {readOnly && <span className="tiny faint">(recorded run: showing the recorded query, if any)</span>}
+        </div>
+        {insAct.error && <div className="error">{insAct.error}</div>}
+        {(ins ?? recordedInsights) && (
+          <>
+            <div className="row small">
+              <span className="pill ok">{(ins?.backend ?? recordedInsights?.backend) || 'gene bank'}</span>
+              <span className="muted">
+                {(ins?.ms ?? recordedInsights?.ms ?? 0).toFixed(1)} ms in bank
+                {ins ? ` · ${ins.clientMs.toFixed(0)} ms round-trip` : ' · recorded in event log'}
+              </span>
+            </div>
+            <RowsTable rows={ins?.rows ?? recordedInsights?.rows ?? []} />
+            <pre className="cypher">{ins?.cypher ?? recordedInsights?.cypher}</pre>
+          </>
+        )}
       </div>
     </div>
   )

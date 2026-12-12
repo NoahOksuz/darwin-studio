@@ -56,14 +56,16 @@ const events = []
 let cost = 0
 const emit = (type, data, dt = 0.4) => {
   ts += dt
-  events.push({ seq: seq++, ts: Math.round(ts * 1000) / 1000, run_id: RUN_ID, type, data })
+  events.push({ seq: seq++, ts: Math.round(ts * 1000) / 1000, run_id: RUN_ID, type, data: structuredClone(data) })
 }
 const spend = (delta, item, category = 'llm') => {
   cost = Math.round((cost + delta) * 10000) / 10000
   emit('cost_update', { delta_usd: delta, total_usd: cost, item, category }, 0.1)
 }
 
+const IDEA = 'A London specialty café launching a winter drink'
 const brief = {
+  idea: IDEA,
   product: 'Winter spiced oat-milk latte',
   brand: 'Ember & Oak (London specialty café)',
   audience_notes: 'Commuters and locals who value craft coffee, warmth and neighbourhood spaces.',
@@ -78,6 +80,7 @@ const brief = {
 let settings = {
   selection_pressure: 0.5, elite_count: 2, parents_count: 3, mutation_rate: 0.3, exploration: 0.25,
   judge: 'auto', auto_approve: false, migrate_every: 1, render_survivors: true,
+  research: 'auto', research_queries_per_island: 4, auto_approve_research: false,
 }
 
 const ads = {}
@@ -100,6 +103,7 @@ function makeAd(gen, island, genome, extra = {}) {
   const ad = {
     id, run_id: RUN_ID, generation: gen, island, parents: [], origin: 'seed', mutated_genes: [],
     genome, headline: headlineFor(genome), script: scriptFor(genome, island), species_name: species(),
+    inspired_by: [],
     status: 'alive', fitness: {}, cause_of_death: null, killed_by: null, assets: [],
     cost_usd: 0.0021, created_at: ts, ...extra,
   }
@@ -116,6 +120,92 @@ function seedGenome(island) {
 // ------------------------------------------------------------------ run
 emit('run_started', { run: { id: RUN_ID, brief, settings, status: 'running', current_generation: -1, generations: [], finals: { finalist_ids: [], labels: {}, votes: {}, voting_open: false, brox_imported: false, brox_source: null }, parent_run_id: null, forked_from_generation: null, cost_usd_total: 0, created_at: ts } }, 0)
 emit('log', { level: 'info', message: 'LLM: MockLLM (offline, deterministic). Gene bank: memory. SYNTHETIC FIXTURE.' }, 0.2)
+
+// ------------------------------------------------------------------ research phase (CONTRACT §8 v2)
+// SYNTHETIC: provider 'synthetic', example.org URLs — never presented as real research.
+const PROVIDER = 'synthetic'
+const CATS = ['demographics', 'competitors', 'seasonal', 'regulation']
+const RESEARCH = {
+  UK: {
+    queries: ['London coffee drinkers age profile 2026', 'London specialty coffee chains winter campaigns', 'UK December weather commuting habits', 'ASA rules food and drink health claims'],
+    findings: [
+      ['demographics', '25–39 year-old renters in Zone 2 are the heaviest specialty-coffee buyers; many work hybrid and visit locals mid-morning.', 0.7],
+      ['competitors', 'Big chains lead winter with red cups and nostalgia; independents win on “know your barista” intimacy.', 0.65],
+      ['seasonal', 'Dark by 4pm, frequent drizzle: warmth and shelter cues outperform “festive” cues in early December.', 0.6],
+      ['regulation', 'ASA/CAP code: no health or immunity claims for food and drink without authorised wording.', 0.8],
+      ['culture', 'Londoners distrust hype; understated, self-aware humour lands better than superlatives.', 0.55],
+    ],
+    competitors: [['Pret A Manger', 'subscription value, speed'], ['Gail’s', 'bakery warmth, neighbourhood premium'], ['Starbucks', 'red cup nostalgia, seasonal menu']],
+    profile: { audience_notes: 'Hybrid-working 25–39s in inner London who treat the local café as a third place; sceptical of chains and hype.', persona_hints: ['Zone 2 renter, 31, hybrid PM', 'Retired teacher, 67, daily regular', 'Night-shift nurse, 42'], seasonal_context: 'Short, wet December days; Christmas markets; commuters seeking shelter and warmth.', cultural_notes: 'Understatement and dry humour; local pride in independent high streets.' },
+  },
+  Japan: {
+    queries: ['Tokyo café culture demographics', 'Japan convenience store winter drinks campaigns', 'Japan winter seasonal limited (kisetsu gentei) drinks', 'Japan advertising regulation food claims'],
+    findings: [
+      ['demographics', 'Office workers in their 20s–30s buy seasonal café drinks as small treats, often shared on Instagram.', 0.65],
+      ['competitors', 'Convenience stores and Starbucks Japan launch “kisetsu gentei” winter drinks with strong visual identity.', 0.7],
+      ['seasonal', 'Seasonal-limited framing and first-snow imagery drive trial; December bonus season lifts treat spending.', 0.6],
+      ['regulation', 'Act against Unjustifiable Premiums and Misleading Representations: avoid unverifiable origin or quality claims.', 0.75],
+    ],
+    competitors: [['Starbucks Japan', 'seasonal-limited drinks, visual collectibility'], ['Doutor', 'affordable everyday warmth']],
+    profile: { audience_notes: 'Urban 20–35 office workers who seek small seasonal pleasures and calm moments in busy days.', persona_hints: ['Shibuya office worker, 28', 'Design student, 22', 'Tea-ceremony teacher, 58'], seasonal_context: 'Early winter, first frost, year-end bonus season and bōnenkai gatherings.', cultural_notes: 'Seasonality (kisetsukan), understatement, aesthetic minimalism.' },
+  },
+  US: {
+    queries: ['US specialty coffee consumers demographics', 'US coffee chain holiday campaigns', 'US December holiday season coffee habits', 'FTC advertising guidelines food claims'],
+    findings: [
+      ['demographics', 'Gen Z and young millennials drive cold-weather specialty drink trial, heavily via mobile order.', 0.6],
+      ['competitors', 'Chains own “pumpkin spice” and holiday cups; independents position as anti-chain and local.', 0.7],
+      ['seasonal', 'Holiday season framing and gifting are everywhere by December; fatigue with PSL-style hype is common.', 0.55],
+      ['regulation', 'FTC: objective claims need substantiation; “best”/“healthiest” require evidence.', 0.75],
+    ],
+    competitors: [['Starbucks', 'holiday cups, rewards app'], ['Dunkin’', 'speed, value, everyday fuel']],
+    profile: { audience_notes: 'Busy urban 19–40s on the move who want an upgrade to their commute and like supporting local spots.', persona_hints: ['Brooklyn nurse, 34', 'Remote PM, 27', 'College freshman, 19'], seasonal_context: 'Holiday season, cold snaps on the East Coast, gifting and festive fatigue.', cultural_notes: 'Optimistic, direct tone; “support local” is a strong value.' },
+  },
+}
+const plan = []
+for (const island of ISLANDS) RESEARCH[island].queries.forEach((q, i) => plan.push({ query_id: `q_${island.toLowerCase()}_${i}`, island, category: CATS[i], query: q }))
+emit('research_started', { idea: IDEA, islands: ISLANDS, provider: PROVIDER, plan }, 0.4)
+const findingIds = { UK: [], Japan: [], US: [] }
+let srcN = 0
+let fndN = 0
+for (const island of ISLANDS) {
+  const R = RESEARCH[island]
+  const srcIds = []
+  for (const [i, q] of R.queries.entries()) {
+    const query_id = `q_${island.toLowerCase()}_${i}`
+    emit('research_query', { query_id, island, category: CATS[i], query: q, provider: PROVIDER, status: 'running', results: 0 }, 0.25)
+    const n = i === 2 && island === 'US' ? 0 : 2
+    for (let k = 0; k < n; k++) {
+      const id = `src_${(++srcN).toString(16).padStart(6, '0')}`
+      srcIds.push(id)
+      emit('research_source', { source: { id, url: `https://example.org/synthetic/${island.toLowerCase()}/${CATS[i]}-${k + 1}`, title: `[synthetic] ${q} — sample ${k + 1}`, island, query: q, provider: PROVIDER, snippet: 'Synthetic sample text for offline development. Not real research.', fetched_at: ts } }, 0.2)
+    }
+    emit('research_query', { query_id, island, category: CATS[i], query: q, provider: PROVIDER, status: n ? 'done' : 'failed', results: n }, 0.3)
+  }
+  for (const [j, [category, text, confidence]] of R.findings.entries()) {
+    const id = `fnd_${(++fndN).toString(16).padStart(6, '0')}`
+    findingIds[island].push(id)
+    emit('research_finding', { finding: { id, island, category, text, source_ids: srcIds.slice((j * 2) % srcIds.length, ((j * 2) % srcIds.length) + (j % 2) + 1), confidence, provider: PROVIDER, dropped: false } }, 0.35)
+  }
+  for (const [name, angle] of R.competitors) emit('research_competitor', { competitor: { name, island, angle, source_ids: [srcIds[1]], provider: PROVIDER } }, 0.25)
+  spend(0.0062, `research extraction ${island}`, 'llm')
+}
+const globalFinding = `fnd_${(++fndN).toString(16).padStart(6, '0')}`
+emit('research_finding', { finding: { id: globalFinding, island: null, category: 'channels', text: 'Short vertical video (Reels/TikTok/Shorts) is the main discovery channel for café launches in all three markets.', source_ids: [], confidence: 0.5, provider: PROVIDER, dropped: false } }, 0.3)
+for (const island of ISLANDS) emit('research_profile', { profile: { island, ...RESEARCH[island].profile, finding_ids: findingIds[island] } }, 0.5)
+emit('brief_derived', { brief: { ...brief, locked_genes: {}, audience_notes: 'Hybrid-working urban 20–40s who treat a local café as a third place; sceptical of chain hype, value warmth, craft and seasonality.', brand_rules: ['Tone is warm and local', 'No health claims (ASA/CAP, FTC)', 'No discount or price-promotion language', 'No unverifiable origin claims (Japan misleading-representation rules)'], banned_claims: ['health benefits', 'boosts immunity', 'cheapest', '% off', 'free', 'organic'] } }, 0.6)
+spend(0.0181, 'research synthesis (smart tier)', 'llm')
+emit('research_done', { provider: PROVIDER, fallback_used: false, cached: false, counts: { sources: srcN, findings: fndN, competitors: 7 }, credits_used: 0, cost_usd: 0.0367, duration_s: 9.4, note: 'SYNTHETIC FIXTURE — offline sample research, not real market data.' }, 0.4)
+emit('research_awaiting_approval', {}, 0.3)
+const struck = findingIds.US[2]
+emit('human_drop_finding', { finding_id: struck, reason: 'Too generic — everyone says that.' }, 4)
+emit('human_approve_research', { brief: { ...brief, locked_genes: {}, product: 'Ember Spice oat latte (winter limited)', audience_notes: 'Hybrid-working urban 20–40s who treat a local café as a third place; sceptical of chain hype, value warmth, craft and seasonality.', brand_rules: ['Tone is warm and local', 'No health claims (ASA/CAP, FTC)', 'No discount or price-promotion language', 'No unverifiable origin claims (Japan misleading-representation rules)'], banned_claims: ['health benefits', 'boosts immunity', 'cheapest', '% off', 'free', 'organic'] }, reason: 'Good. Name the drink Ember Spice.' }, 3)
+const usable = Object.fromEntries(ISLANDS.map((i) => [i, findingIds[i].filter((x) => x !== struck)]))
+const inspire = (island) => {
+  const pool = usable[island]
+  const a = pick(pool)
+  const b = pick(pool)
+  return Array.from(new Set(rnd() < 0.3 ? [a, b, globalFinding] : [a, b]))
+}
 
 // planted predator victims: [gen, island, index, predator, gene patch, reason]
 const PLANTED = [
@@ -224,7 +314,7 @@ for (const island of ISLANDS) {
     const g = seedGenome(island)
     const planted = PLANTED.find((p) => p[0] === 0 && p[1] === island && p[2] === i)
     if (planted) Object.assign(g, planted[4])
-    const ad = makeAd(0, island, g)
+    const ad = makeAd(0, island, g, { inspired_by: inspire(island) })
     genAds[0][island].push(ad)
     emit('ad_born', { ad: structuredClone(ad) }, 0.25)
   }
@@ -262,7 +352,7 @@ for (const island of ISLANDS) {
   const pool = survivorsOf[island]
   const elites = pool.slice(0, settings.elite_count)
   for (const e of elites) {
-    const ad = makeAd(1, island, { ...e.genome, cta: brief.locked_genes.cta }, { parents: [e.id], origin: 'elite', species_name: undefined })
+    const ad = makeAd(1, island, { ...e.genome, cta: brief.locked_genes.cta }, { parents: [e.id], origin: 'elite', species_name: undefined, inspired_by: [...e.inspired_by] })
     ad.species_name = e.species_name
     ad.headline = e.headline
     ad.script = scriptFor(ad.genome, island)
@@ -271,7 +361,7 @@ for (const island of ISLANDS) {
   }
   if (island === 'Japan') {
     const src = survivorsOf.UK[0]
-    migrant = makeAd(1, 'Japan', { ...src.genome, cta: brief.locked_genes.cta }, { parents: [src.id], origin: 'migrant' })
+    migrant = makeAd(1, 'Japan', { ...src.genome, cta: brief.locked_genes.cta }, { parents: [src.id], origin: 'migrant', inspired_by: [...src.inspired_by] })
     migrant.species_name = src.species_name + ' (migrans)'
     genAds[1][island].push(migrant)
     emit('ad_born', { ad: structuredClone(migrant) }, 0.25)
@@ -293,7 +383,7 @@ for (const island of ISLANDS) {
     g.cta = brief.locked_genes.cta
     const planted = PLANTED.find((p) => p[0] === 1 && p[1] === island && p[2] === i)
     if (planted) { Object.assign(g, planted[4]); if (!mutated.includes('claim')) mutated.push('claim') }
-    const ad = makeAd(1, island, g, { parents: crossover ? [a.id, b.id] : [a.id], origin: crossover ? 'crossover' : 'mutation', mutated_genes: mutated })
+    const ad = makeAd(1, island, g, { parents: crossover ? [a.id, b.id] : [a.id], origin: crossover ? 'crossover' : 'mutation', mutated_genes: mutated, inspired_by: Array.from(new Set([...a.inspired_by, ...(crossover ? b.inspired_by : [])])).slice(0, 6) })
     genAds[1][island].push(ad)
     emit('ad_born', { ad: structuredClone(ad) }, 0.3)
   }

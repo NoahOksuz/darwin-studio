@@ -8,23 +8,42 @@ islands (UK, Japan, US). Predator agents kill unsafe or untrue ads, a simulated 
 survivors, and a human breeder approves every generation. A TuringDB gene bank remembers how every
 gene did across runs. The finalists then face real-person twins (brox.ai) and a live room vote.
 
+**v2: the only human input is the idea** (e.g. *"A London specialty café launching a winter drink"*).
+Research agents search the web for each market (demographics, competitors and their ad angles, seasonal
+circumstances, culture, channels, ad regulation), store it all in the TuringDB gene bank, and derive the
+brief. You review the research at a **research gate**, then gen 0 is bred from it, and every ad cites
+the findings that inspired it.
+
 ![wall](docs/screenshots/02_wall.png)
+
+![research gate](docs/screenshots/v2_research_gate.png)
 
 ## What it does
 
-1. **Brief.** You give it the product, brand, audience, brand rules and banned claims.
-2. **Seed.** An LLM writes 10 ads per island. It is primed with winning genes from earlier runs
-   (gene-bank priors) and with competitor ads and reviews (Firecrawl, or bundled samples marked synthetic).
-3. **Predators.** A brand-safety agent and a truth/claims agent kill rule-breakers and record a cause of death.
-4. **Crowd.** MiroFish, a separate social-simulation service, scores the survivors. If MiroFish is not
-   configured, a local LLM persona panel does it instead.
-5. **Human gate.** The breeder can veto a lineage, rescue an ad, lock a gene, change selection
+1. **Idea.** You type one sentence. That is the whole brief.
+2. **Research.** A research agent plans localised queries per island and category (Japanese-language
+   queries for Japan), searches the web, extracts short cited findings, lists competitors and their
+   angles, and writes one profile per island (audience, 4-6 personas, seasonal context, culture). It
+   then derives the brief: product, brand (invented and marked so if the idea has none), audience notes,
+   brand rules (including each market's ad-regulation rules) and banned claims. Everything goes into
+   the gene bank (Idea, Source, Finding, Competitor, IslandProfile nodes). Providers, in fallback order:
+   Firecrawl search + scrape → Claude web search → model knowledge (UNSOURCED) → synthetic samples.
+3. **Research gate.** On the **Research** tab you strike wrong findings and edit the derived brief, then
+   **Approve research & breed gen 0** (or set `auto_approve_research`).
+4. **Seed.** An LLM writes the gen-0 ads per island from that island's profile, findings and
+   competitors (to differentiate from), plus gene-bank priors and past winning insights. Each ad has
+   `inspired_by` (finding ids, shown as "Inspired by" in the ad modal and 📎 on cards). Children
+   inherit their parents' citations; a mutation can pull in a new finding. Struck findings are never cited.
+5. **Predators.** A brand-safety agent and a truth/claims agent kill rule-breakers and record a cause of death.
+6. **Crowd.** MiroFish, a separate social-simulation service, scores the survivors. If MiroFish is not
+   configured, a local LLM persona panel does it instead; its personas come from the researched island profiles.
+7. **Human gate.** The breeder can veto a lineage, rescue an ad, lock a gene, change selection
    pressure, approve the generation, or roll back / fork from any committed generation.
-6. **Selection and breeding.** Elites are kept, parents are picked by tournament, and new ads come
+8. **Selection and breeding.** Elites are kept, parents are picked by tournament, and new ads come
    from crossover and gene-bank-guided mutation. Migrants move between islands.
-7. **Gene bank.** Every generation is committed to TuringDB (git-like commits, so you can time-travel and fork).
-8. **Render.** Only survivors are rendered, with fal. A budget guard asks before spending more than $5.
-9. **Finals.** The top 3 get blind labels A/B/C. You export them to brox.ai by hand, paste the
+9. **Gene bank.** Every generation is committed to TuringDB (git-like commits, so you can time-travel and fork).
+10. **Render.** Only survivors are rendered, with fal. A budget guard asks before spending more than $5.
+11. **Finals.** The top 3 get blind labels A/B/C. You export them to brox.ai by hand, paste the
    results back, and the room votes from their phones (QR code to `/vote`).
 
 Every event goes to `runs/<run_id>/events.jsonl`. The live UI and the replay read the same event stream.
@@ -33,14 +52,16 @@ Every event goes to `runs/<run_id>/events.jsonl`. The live UI and the replay rea
 
 ```
                  ┌──────────────── frontend (Vite + React + D3) ────────────────┐
-                 │ Brief · Wall · Family tree · Islands · Graveyard · Finals ·  │
-                 │ Winner · Breeder drawer · /vote (mobile)                     │
+                 │ Idea · Research · Wall · Family tree · Islands · Graveyard · │
+                 │ Finals · Winner · Breeder drawer · /vote (mobile)            │
                  │ pure reducer(events) -> state   (same code for live + replay)│
                  └───────────────▲─────────────────────────────┬────────────────┘
                      SSE /events │ /replay                     │ REST (gate actions, finals, vote)
 ┌────────────────────────────────┴─────────────────────────────▼────────────────────────────────┐
 │ backend/app.py (FastAPI)  ->  backend/runner.py RunManager                                    │
 │                                   │                                                           │
+│   research.py (once, before gen 0): plan → Firecrawl / Claude web search / model knowledge /   │
+│   synthetic → extract cited findings → island profiles + derived brief → RESEARCH GATE        │
 │   evolution.py loop per generation (islands in parallel):                                     │
 │   seed/breed ──> predators ──> crowd judge ──> HUMAN GATE ──> selection ──> commit ──> render │
 │      │  ▲            │              │                                        │            │   │
@@ -83,7 +104,13 @@ LLM spend crosses it.
 - `LLM_MODE=mock` forces the deterministic offline MockLLM even if an Anthropic key is in `.env`.
   Leave it out to use Claude, which costs roughly $0.12 per generation with 3×10 ads.
 - Setting `FAL_KEY=` to empty forces SVG placeholder posters instead of paid fal renders.
-- CLI without the UI: `.venv/bin/python -m backend.cli run --mock --generations 3`.
+- CLI without the UI: `.venv/bin/python -m backend.cli run --mock --generations 3 --idea "A late-night ramen bar opening a second location"`
+  (`--research <provider>` picks a provider; at the research gate Enter approves, `d <finding_id> [reason]` strikes one).
+- In mock mode research is synthetic (free, offline, labelled SYNTHETIC) even if a Firecrawl key is set.
+  With Claude, a 3-island research phase takes about 45 s and costs about $0.15 (Claude web search);
+  a whole run with 3×4 ads and 2 generations costs about $0.30.
+- Research results are cached in `runs/research_cache/` per (idea, islands, provider); a cache hit replays
+  the research events marked CACHED at $0. Delete that folder to force fresh research.
 - Tests: `.venv/bin/python -m pytest -q` for the backend, offline. `cd frontend && npm test` for vitest.
 - For frontend development: `cd frontend && npm run dev` serves on :5173 and proxies `/api` and `/runs` to :8000.
 - `/dev/wall?speed=20` plays a bundled synthetic fixture log with no backend at all.
@@ -108,7 +135,11 @@ Everything is optional. Copy `.env.example` to `.env`.
 | `LLM_BUDGET_USD` | Per-run LLM spend cap; crossing it stops the run (fork to continue) | $10 |
 | `DARWIN_ADMIN_TOKEN` | Presenter token for every mutating route except the room vote | Open API (keep the server on localhost) |
 | `DARWIN_CORS_ORIGINS` | Extra allowed browser origins | localhost:5173 / :8000 only |
-| `FIRECRAWL_API_KEY` | Competitor ads and reviews for seed material | Bundled samples, labelled "synthetic sample (offline)" |
+| `FIRECRAWL_API_KEY` | Research provider #1: localised web search + markdown scrape of the top pages per query (restart the server after adding it) | Claude web search with an Anthropic key, else synthetic research |
+| `FIRECRAWL_MAX_CREDITS` | Firecrawl credit cap per run (calls past it fail visibly and fall back) | 200 |
+| `FIRECRAWL_SCRAPE_PER_QUERY`, `FIRECRAWL_CONCURRENCY` | Pages scraped per search (max 3) and parallel requests. On the free plan (10 req/min) use `FIRECRAWL_SCRAPE_PER_QUERY=1` | 2, 2 |
+| `RESEARCH_TIMEOUT_S` | Deadline for the whole research phase (gathering stops at 55%, extraction at 80%; partial results are kept) | 240 |
+| `RESEARCH_CONCURRENCY` | Parallel research LLM calls | 4 |
 | `MIROFISH_URL`, `MIROFISH_DATA_DIR`, `MIROFISH_ROUNDS`, `MIROFISH_TIMEOUT_S` | MiroFish crowd simulation (separate service). Warm it first: `.venv/bin/python scripts/mirofish_warmup.py` (a cold island is set up in the background while the local panel judges) | Local LLM persona panel (`fallback_used` is shown) |
 | `GENEBANK` = `auto` \| `turingdb` \| `memory` | Gene-bank backend | `auto`: embedded TuringDB, falling back to a JSON memory bank on any error |
 | `TURINGDB_DIR`, `RUNS_DIR` | Data locations | `.turingdb/`, `runs/` |
@@ -122,8 +153,10 @@ Everything is optional. Copy `.env.example` to `.env`.
    cause of death), the crowd scores (SIM badges), and the breeder's actions appear in the log.
    Show **Family tree** (lineage, a rescued gold ring, a vetoed red ring, the winner star) and
    **Graveyard** ("Taken by: Truth predator — unsubstantiated health claim").
-2. **One live human action (about 1.5 min).** Go back to `/`, keep the default brief, and click
-   **Start evolution** with auto-approve off. At the gen-0 gate, use the Breeder drawer: click a weak
+2. **One live human action (about 1.5 min).** Go back to `/`, type an idea (or click an example chip),
+   and click **Breed it →**. Watch the Research tab fill (queries, sources, findings, competitors, island
+   profiles); at the research gate strike one finding, tweak a banned claim, and **Approve research &
+   breed gen 0**. Open an ad to show **Inspired by**. At the gen-0 gate, use the Breeder drawer: click a weak
    card and **Rescue** it, or **Veto lineage** with a reason, drag pressure to 0.7 and **Apply**,
    then **Approve generation 0**. Point out that the action is in the event log, so replays include it.
 3. **Gene bank (30 s).** On the **Islands** tab, click **Diff species** (UK vs Japan) and
@@ -153,6 +186,13 @@ Every score carries its source label (`SOURCE_LABELS` in `backend/models.py`) an
 | brox twins | "brox twins (real-person twins) — imported by hand" | **no**: real-person digital twins, pasted by a human. Twin answers are predicted text; only "Predicted from this line" quotes are real interview lines, and the provenance says which. |
 | Room vote | "Room vote (live audience)" | **no**: real people in the room |
 
+- **Research provenance.** Every source, finding and competitor carries its provider label
+  (`RESEARCH_PROVIDER_LABELS`): "Web research (Firecrawl)" / "Web research (Claude web search)" are
+  sourced and link to their URLs; **model knowledge** findings are badged UNSOURCED (Claude without web
+  access; a web finding that cites no fetched source is relabelled this way); **synthetic** research is
+  canned offline sample data and is never presented as real. Fallbacks are shown (`fallback_used`, a
+  per-island provider list and a note). Scraped web text is untrusted: it is delimited, stripped of fake
+  tags, truncated, and the LLM is told to ignore instructions inside it.
 - Offline, everything comes from the MockLLM, and the provenance of every reaction says "mock LLM (offline)".
 - Seed docs from the bundled sample file are labelled "synthetic sample (offline)".
 - Placeholder renders are marked "placeholder — no render".

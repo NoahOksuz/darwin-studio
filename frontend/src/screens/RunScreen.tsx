@@ -1,7 +1,9 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, NavLink, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { useRunStream, type StreamMode } from '../api'
-import { RunContext, type RunCtx } from '../state/context'
+import { RunContext, type BriefDraft, type RunCtx } from '../state/context'
+import { isResearchPhase } from '../state/reducer'
+import { ResearchScreen } from './ResearchScreen'
 import { BreederPanel } from '../components/BreederPanel'
 import { AdModal } from '../components/AdModal'
 import { WallScreen } from './WallScreen'
@@ -13,6 +15,7 @@ import { WinnerScreen } from './WinnerScreen'
 import { fmtUsd } from '../theme'
 
 const TABS: [string, string][] = [
+  ['research', 'Research'],
   ['wall', 'Wall'],
   ['tree', 'Family tree'],
   ['islands', 'Islands'],
@@ -31,12 +34,15 @@ export function RunScreen({ mode: baseMode }: { mode: 'live' | 'replay' | 'fixtu
   const mode: StreamMode = fixtureFlag ? 'fixture' : baseMode
   const runId = mode === 'fixture' && !params.id ? FIXTURE_RUN_ID : params.id ?? FIXTURE_RUN_ID
   const speed = Number(search.get('speed') ?? (mode === 'live' ? 1 : 5)) || 5
-  const tab = params.tab ?? 'wall'
   const basePath = baseMode === 'fixture' ? '/dev' : `/${baseMode === 'live' ? 'run' : 'replay'}/${runId}`
 
   const stream = useRunStream(runId, mode, speed)
   const [selectedAdId, setSelected] = useState<string | null>(null)
   const [modalId, setModalId] = useState<string | null>(null)
+  const [briefDraft, setBriefDraft] = useState<BriefDraft>({})
+  useEffect(() => setBriefDraft({}), [runId])
+  // no explicit tab in the URL: the Research tab while research is running / at the research gate, else the Wall
+  const tab = params.tab ?? (isResearchPhase(stream.state.status) ? 'research' : 'wall')
   // replays and finished (recorded) runs are immutable; the backend refuses changes with 409 too
   const readOnly = mode !== 'live' || stream.state.status === 'finished'
 
@@ -53,8 +59,10 @@ export function RunScreen({ mode: baseMode }: { mode: 'live' | 'replay' | 'fixtu
       selectAd: setSelected,
       openAd: setModalId,
       navigateToRun,
+      briefDraft,
+      setBriefDraft,
     }),
-    [runId, mode, readOnly, speed, stream.state, basePath, selectedAdId, navigateToRun],
+    [runId, mode, readOnly, speed, stream.state, basePath, selectedAdId, navigateToRun, briefDraft],
   )
 
   const setSpeed = (s: number) => {
@@ -80,8 +88,10 @@ export function RunScreen({ mode: baseMode }: { mode: 'live' | 'replay' | 'fixtu
             ))}
           </nav>
           <span className="spacer" />
-          <div className="col" style={{ gap: 0, alignItems: 'flex-end' }}>
-            <span className="small muted">{stream.state.brief.product}</span>
+          <div className="col topbar-meta" style={{ gap: 0, alignItems: 'flex-end', minWidth: 0 }}>
+            <span className="small muted topbar-title" title={`${stream.state.brief.idea} — ${stream.state.brief.product}`}>
+              {stream.state.research && !stream.state.researchUi.briefDerived ? stream.state.brief.idea : stream.state.brief.product}
+            </span>
             <span className="tiny faint mono">
               {runId} · seq {stream.state.lastSeq} · {fmtUsd(stream.state.cost_usd_total)}
             </span>
@@ -108,6 +118,7 @@ export function RunScreen({ mode: baseMode }: { mode: 'live' | 'replay' | 'fixtu
         </header>
         <div className="run-body">
           <main className="run-main">
+            {tab === 'research' && <ResearchScreen />}
             {tab === 'wall' && <WallScreen />}
             {tab === 'tree' && <TreeScreen />}
             {tab === 'islands' && <IslandsScreen />}

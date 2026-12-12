@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api'
 import { useRun } from '../state/context'
-import { childrenOf } from '../state/reducer'
+import { childrenOf, inspirationsOf } from '../state/reducer'
 import { GENE_KEYS, SOURCE_LABELS, type Reaction } from '../types'
 import { GENE_LABEL, KILLER_LABEL, ORIGIN_LABEL, fmtPct, fmtUsd, islandColor } from '../theme'
-import { AdVisual, SourceBadge } from './bits'
+import { AdVisual, ProviderBadge, SourceBadge } from './bits'
+import { CategoryChip, SourceRefs, useSourceIndex } from '../screens/ResearchScreen'
 import { useAction } from './useAction'
 
 export function AdModal({ adId, onClose }: { adId: string; onClose: () => void }) {
@@ -12,6 +13,7 @@ export function AdModal({ adId, onClose }: { adId: string; onClose: () => void }
   const ad = state.ads[adId]
   const [reason, setReason] = useState('')
   const act = useAction()
+  const srcIdx = useSourceIndex()
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
@@ -28,6 +30,8 @@ export function AdModal({ adId, onClose }: { adId: string; onClose: () => void }
   for (const r of reactions) (byKind[r.judge_kind] ??= []).push(r)
   const dead = ad.status === 'dead' || ad.status === 'vetoed'
   const locked = state.brief.locked_genes
+  const insp = inspirationsOf(state, ad)
+  const missingInsp = (ad.inspired_by ?? []).length - insp.length
 
   return (
     <div className="modal-bg" onClick={onClose}>
@@ -77,6 +81,27 @@ export function AdModal({ adId, onClose }: { adId: string; onClose: () => void }
               </button>
             )}
             <div className="tiny faint">Attributed spend: {fmtUsd(ad.cost_usd)}</div>
+            {(ad.inspired_by?.length ?? 0) > 0 && (
+              <div className="inspired">
+                <h4 className="caps muted" style={{ marginTop: '0.6rem' }}>
+                  📎 Inspired by — {ad.inspired_by.length} research finding{ad.inspired_by.length === 1 ? '' : 's'}
+                </h4>
+                {insp.map((f) => (
+                  <div key={f.id} className={'finding' + (f.dropped ? ' dropped' : '')}>
+                    <div className="f-text">{f.text}</div>
+                    <div className="row wrap f-meta">
+                      <CategoryChip category={f.category} />
+                      <span className="tiny" style={{ color: islandColor(f.island) }}>
+                        {f.island ?? 'all markets'}
+                      </span>
+                      <ProviderBadge provider={f.provider} />
+                      <SourceRefs ids={f.source_ids ?? []} num={srcIdx.num} byId={srcIdx.byId} />
+                    </div>
+                  </div>
+                ))}
+                {missingInsp > 0 && <div className="tiny faint">{missingInsp} finding id(s) not in this run's dossier (prior runs' insights).</div>}
+              </div>
+            )}
           </div>
 
           <div className="col">

@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import type { Ad, Genome } from '../types'
-import { GENE_KEYS, SOURCE_LABELS, primaryFitness, primaryFitnessKind } from '../types'
+import { GENE_KEYS, RESEARCH_PROVIDER_LABELS, SOURCE_LABELS, primaryFitness, primaryFitnessKind } from '../types'
 import { GENE_LABEL, ORIGIN_LABEL, fmtPct, islandColor } from '../theme'
-import { api, type Health } from '../api'
+import { api, autoResearchProvider, type Health } from '../api'
 import { useRun } from '../state/context'
 import type { RunState } from '../state/reducer'
 
@@ -91,6 +91,11 @@ export function AdCard({ ad }: { ad: Ad }) {
         {ad.status === 'rescued' && <span className="pill warn">rescued</span>}
         {ad.status === 'vetoed' && <span className="pill bad">vetoed</span>}
         {ad.assets.length > 0 && <span className="pill">rendered</span>}
+        {(ad.inspired_by?.length ?? 0) > 0 && (
+          <span className="pill insp" title={`Inspired by ${ad.inspired_by.length} research finding(s)`}>
+            📎 {ad.inspired_by.length}
+          </span>
+        )}
       </div>
       <div className="hl">{ad.headline}</div>
       <GeneChips genome={ad.genome} mutated={ad.mutated_genes} locked={state.brief.locked_genes} keys={CARD_GENES} />
@@ -186,8 +191,17 @@ export function HealthBadges({ health, error }: { health: Health | null; error?:
         MiroFish: {health.mirofish ? 'up' : 'off → LLM panel'}
       </span>
       <span className={'pill ' + (health.firecrawl ? 'ok' : 'warn')}>
-        Firecrawl: {health.firecrawl ? 'on' : 'sample data'}
+        Firecrawl: {health.firecrawl ? 'on' : 'no key'}
       </span>
+      {(() => {
+        const p = autoResearchProvider(health)
+        if (!p) return null
+        return (
+          <span className={'pill ' + (p === 'firecrawl' || p === 'claude_web_search' ? 'ok' : p === 'model_knowledge' ? 'warn' : 'bad')} title={RESEARCH_PROVIDER_LABELS[p] ?? p}>
+            Research (auto): {RESEARCH_PROVIDER_LABELS[p] ?? p}
+          </span>
+        )
+      })()}
     </div>
   )
 }
@@ -210,4 +224,26 @@ export function useHealth() {
 
 export function IslandDot({ island }: { island: string }) {
   return <span className="dot" style={{ background: islandColor(island) }} />
+}
+
+/** Research provider badge (honesty rule): sourced web research vs UNSOURCED model knowledge vs SYNTHETIC sample. */
+export function ProviderBadge({ provider, compact = false }: { provider?: string | null; compact?: boolean }) {
+  const p = provider ?? 'synthetic'
+  const label = RESEARCH_PROVIDER_LABELS[p] ?? p
+  const kind = p === 'model_knowledge' ? 'unsourced' : p === 'synthetic' ? 'synthetic' : 'sourced'
+  const tag = kind === 'unsourced' ? 'UNSOURCED' : kind === 'synthetic' ? 'SYNTHETIC' : 'WEB'
+  return (
+    <span className={`prov prov-${kind}`} title={label}>
+      <b>{tag}</b>
+      {!compact && <span>{label}</span>}
+    </span>
+  )
+}
+
+export function domainOf(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, '')
+  } catch {
+    return url.slice(0, 40)
+  }
 }

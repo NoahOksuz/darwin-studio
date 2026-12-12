@@ -1,0 +1,130 @@
+[
+ {
+  "file": "backend/research.py",
+  "line": 280,
+  "severity": "blocker",
+  "problem": "If the user explicitly picks research=firecrawl while the LLM is the MockLLM (mock/offline mode, or no Anthropic key), credits are spent on real scrapes, then `llm_for('firecrawl')` hands extraction to MockLLM. `_t_research_extract` (llm.py:839) returns canned research_kb sentences and assigns them round-robin to the real scraped source ids. The result is not tagged `_mock_fallback`, so nothing relabels it, and each canned finding is stored as provider=firecrawl with valid source_ids. The UI then shows a WEB badge and a [n] link to a real URL, and predators.ad_evidence tags it SOURCED. This is the same problem the integration report says it fixed, but the fix only covers `auto`.",
+  "failure_scenario": "I reproduced this offline with a fake Firecrawl client: `run_research('An electric bike shop in Leeds', ['UK'], BreederSettings(research='firecrawl'), MockLLM(), ...)` returned 15 credits used. The page text was only 'Bike sales rose in spring.', yet it produced findings like `firecrawl ['src_9375387d72'] UK buyers of electric bike shop in Leeds skew urban and 25-44...`. The citations are invented but labelled as web research.",
+  "fix": "In `extract()` (and synthesise), when `llm_for(provider)` is the MockLLM for a web provider, set provider='synthetic' and clear source_ids. Simpler: in `provider_chain`, drop firecrawl/claude_web_search whenever `llm_is_real(llm)` is false, even if the user chose them explicitly. Either way, update the BriefScreen provider label to match."
+ },
+ {
+  "file": "backend/seeding.py",
+  "line": 179,
+  "severity": "major",
+  "problem": "The round-robin `inspired_by` back-fill also fires when a real Anthropic LLM fails and returns `_mock_fallback` (the `mock` flag at line 165 includes `out.get('_mock_fallback')`). Canned MockLLM gen-0 ads in a real run then cite real web findings that played no part in writing them. Unlike predators.py's MOCK_FALLBACK_TAG, nothing on the ad marks it as a fallback.",
+  "failure_scenario": "Verified with a fake non-mock LLM that returns `_mock_fallback=True` and empty inspired_by: all 3 seeded ads came back with `inspired_by=['fnd_a']`, a firecrawl-sourced finding. In a real run with an API hiccup, the AdModal shows 'Inspired by \u2014 1 research finding [WEB]' on boilerplate copy. The truth predator also receives that SOURCED evidence for the ad.",
+  "fix": "Back-fill only when `llm.is_mock` is true. For `_mock_fallback` output, leave `inspired_by` empty or mark the ad as a fallback (origin/provenance flag) and show that in the UI."
+ },
+ {
+  "file": "backend/genebank/base.py",
+  "line": 23,
+  "severity": "major",
+  "problem": "`prior_insights(island)` is filtered by island only, not by idea, and both banks share one store for mock and real runs. Its rows go into the synthesis prompt (`past_winning_insights_from_gene_bank`, research.py:622) and the seed prompt (`prior_insights_from_earlier_runs`, seeding.py:150), and both drop the `provider`/`provider_label` field. So findings about another product, often SYNTHETIC ones judged by mock judges in offline runs, reach a real run's brief and ads as unlabelled 'research that inspired winning ads'. MockLLM synthesis even copies them into the profile's audience_notes ('Past winning insights: ...').",
+  "failure_scenario": "Run the offline caf\u00e9 demo a few times, then start a real run for 'An electric bike shop in Leeds'. Synthesis and gen-0 seeding for UK get winter-latte insights such as 'Londoners treat a warm drink as a small winter ritual' with win_rates from simulated judges. Nothing tells the model, or the human at the gate, that these are synthetic and about a different idea.",
+  "fix": "Filter prior insights by idea, e.g. join `(Run)-[:EXPLORES]->(Idea)` or compare a normalised idea; the memory bank can use `rs['idea']`. Exclude provider=synthetic findings when the current LLM is real, and pass `provider_label` into both prompts."
+ },
+ {
+  "file": "backend/llm.py",
+  "line": 352,
+  "severity": "major",
+  "problem": "The Claude web-search source `snippet` concatenates `cited_text` (page text) with the model's own sentence (`b.text`) that cites it. That snippet is stored as `Source.snippet`, shown in the UI as the source's text, and passed to the extractor as '<untrusted_web_data>' page content. Claude's own summary is therefore laundered into 'web' source text, and findings extracted from it get WEB/SOURCED labels. Title-only uncited results (up to 4 per island, research.py:441) are also offered as sources whose entire 'text' is the title, so the extractor can cite a page it never saw.",
+  "failure_scenario": "Claude writes 'Japanese consumers spend most on Christmas Eve dinners for couples' while citing a page whose cited_text is about KFC sales. The extractor sees that sentence inside the source block and produces a finding citing that URL. The UI shows it as WEB-sourced and the truth predator treats it as SOURCED, even though the claim came from the model and not the page.",
+  "fix": "Store only `cited_text` in the source text. Keep the model's sentences separately and treat findings drawn from them as model_knowledge or UNSOURCED. Do not offer title-only results as citable sources, or mark them so the extractor cannot cite them."
+ },
+ {
+  "file": "backend/research.py",
+  "line": 131,
+  "severity": "major",
+  "problem": "The research cache never expires. `load_cache` ignores `created_at`, and the cache key is only (idea, islands, provider). It does not include the date, `research_queries_per_island` or the model. Seasonal findings and the profile's `seasonal_context` were written for the date of the first run and are replayed for every later run with the same idea, while `research_started` reports `today` as the current date. In addition, a partly degraded dossier is cached whenever the majority provider equals chain[0] (line 807), so one island's synthetic fallback is replayed indefinitely as 'cached research'.",
+  "failure_scenario": "Research 'A London specialty caf\u00e9 launching a winter drink' in December, then run the same idea in July. The replay emits December findings ('cold dark evenings, Christmas markets') with no indication they are stale, and gen 0 is bred for the wrong season. Separately, if Japan fell back to synthetic once while UK and US used firecrawl, every later run replays Japan's synthetic data with 'no credits spent' and never retries the web.",
+  "fix": "Add a TTL (e.g. 7 days) or a month/season bucket to the cache key, and include queries_per_island. Do not cache when `fallback_used` is true or when any island's provider differs from chain[0]. Show the cache age in the CACHED pill."
+ },
+ {
+  "file": "backend/seeding.py",
+  "line": 141,
+  "severity": "major",
+  "problem": "Striking a finding at the research gate removes only the finding row. The IslandProfile text was synthesised from all findings before the strike: audience_notes, seasonal_context, cultural_notes and persona_hints. That text is still passed verbatim to gen-0 seeding as `island_profile` and to LocalCrowd persona generation, and the human cannot edit it (RESEARCH_EDITABLE covers only the Brief fields). So the content of a struck finding still shapes gen 0.",
+  "failure_scenario": "At the gate the breeder strikes a wrong Japan seasonal finding ('Christmas Eve is a family holiday in Japan'). The synthesised Japan profile's seasonal_context still says it. Gen-0 Japan ads are bred from it and the crowd personas are built around it, so the strike has no effect on what the breeder was trying to stop.",
+  "fix": "After a drop, either regenerate the profile text without the dropped findings (cheap fast-tier call, or for mock rebuild from the remaining findings), or make the profile fields editable at the gate. At minimum, warn in the UI that profile text was derived from the struck finding."
+ },
+ {
+  "file": "backend/predators.py",
+  "line": 35,
+  "severity": "minor",
+  "problem": "The relaxed truth and brand predator prompts say a statement that 'faithfully matches a SOURCED finding is substantiated' and 'is not a brand breach'. SOURCED only means the extractor cited some scraped page, which could be any blog or a page carrying prompt-injected text. A health or efficacy claim pulled from such a page can now survive both predators, even though the brand rules (e.g. 'UK: CAP Code \u2014 no unauthorised health claims') prohibit it whatever the source.",
+  "failure_scenario": "A scraped wellness blog says 'cinnamon helps regulate blood sugar'. The extractor turns it into a culture/seasonal finding with a valid source_id, and a gen-0 ad says 'spiced to help keep your sugar steady this winter'. The truth predator gets it as [SOURCED] evidence with an explicit instruction that matching statements are substantiated. If 'health benefits' is not literally in the copy, the ad can pass.",
+  "fix": "State in both prompts that health, efficacy, superlative and price claims stay prohibited even when a SOURCED finding supports them; research substantiates market context only, never product claims. Optionally exclude findings that match banned_claims or health keywords from the evidence list."
+ },
+ {
+  "file": "backend/runner.py",
+  "line": 117,
+  "severity": "minor",
+  "problem": "`research_provider()` looks for `pick_provider/auto_provider/resolve_provider` in backend/research.py, none of which exist. It always falls through to its own heuristic, `s.firecrawl_key_present and not mock`. That heuristic ignores DARWIN_OFFLINE=1, which `provider_chain` honours, so /api/health and the BriefScreen 'research:' label can name a provider the run will not use.",
+  "failure_scenario": "With a real LLM, FIRECRAWL_API_KEY set and DARWIN_OFFLINE=1, health reports `research_provider: firecrawl` and the projector shows 'research: Firecrawl'. `provider_chain('auto', llm)` actually starts with claude_web_search, so the audience is told the wrong source.",
+  "fix": "Have health call `research.provider_chain('auto', self.llm)[0]`, the single source of truth, and remove the getattr probing."
+ },
+ {
+  "file": "backend/research.py",
+  "line": 280,
+  "severity": "major",
+  "problem": "With settings.research='firecrawl' set explicitly and the MockLLM in use, llm_for() returns the MockLLM, which produces canned research_kb findings. It attaches real Firecrawl source ids to them, and no _mock_fallback flag is set, so the findings are labelled provider='firecrawl' (sourced). The result is then cached under cache_key(idea, islands, 'firecrawl'). That is the same key a later real-LLM run with research='auto' computes, because its chain[0] is also 'firecrawl'.",
+  "failure_scenario": "Verified offline with a fake Firecrawl client. A mock run with research=firecrawl for 'A London cafe launching a winter drink' gave findings such as 'Pret, Costa, Caff\u00e8 Nero and Starbucks launch Christmas menus\u2026', each labelled firecrawl and citing src_* ids of pages that say nothing like it. A later run with a real (non-mock) LLM, research=auto and the same idea returned cached=True, provider=firecrawl and the same canned findings. Every future real run of that idea shows fabricated 'Web research (Firecrawl) \u2014 sourced' findings and spends no credits.",
+  "fix": "When the LLM is not real, relabel the extracted findings and competitors as synthetic with source_ids=[], the same way _mock_fallback is handled, or refuse the firecrawl provider without a real LLM. Never save to the cache when llm_is_real(llm) is false. Also put the LLM mode in the cache key."
+ },
+ {
+  "file": "backend/research.py",
+  "line": 807,
+  "severity": "major",
+  "problem": "The cache only checks d.provider == chain[0] and d.findings. d.provider is the most common provider across islands, so degraded results are saved permanently: a minority island that fell back to model_knowledge or synthetic; an island whose extraction used _mock_fallback (relabelled synthetic while island_provider stays 'firecrawl'); and a synthesis that timed out or used _mock_fallback, which gives a deterministic mock product, brand, rules and banned claims. The comment says 'a degraded run must not stick', but these all stick.",
+  "failure_scenario": "A real run hits a transient 429 or a timeout in research_synthesis (wait_for gives it only max(15s, remaining)). The brief falls back to the mock product/brand and self.fallback=True, but the cache is still written. Every later run of the same idea replays that mock brief and the unsourced or synthetic island findings with cached=true, until someone deletes runs/research_cache by hand.",
+  "fix": "Only cache when agent.fallback is False, every island's provider equals chain[0], no finding was relabelled synthetic or model_knowledge, and synthesis did not fall back. Otherwise skip save_cache."
+ },
+ {
+  "file": "backend/research.py",
+  "line": 122,
+  "severity": "major",
+  "problem": "The cache key is only sha1(idea|islands|provider). It has no expiry, because created_at is stored but never read. It also leaves out the date or season and settings.research_queries_per_island. Research is explicitly about seasonal circumstances 'at launch time (use today's date)', and the seasonal findings and IslandProfile.seasonal_context are frozen at the first run's date.",
+  "failure_scenario": "An idea first researched in July is run again in December. load_cache hits, and the July 'summer / back-to-school' seasonal findings and profile are replayed while research_started.today says December. Gen 0 is bred on the wrong season. Separately, verified offline: a run with research_queries_per_island=8 after one with 2 returned cached=True and only 2 queries per island.",
+  "fix": "Add a TTL check on created_at (for example 7 days) and include the month or ISO week plus research_queries_per_island, and ideally the model ids, in cache_key."
+ },
+ {
+  "file": "frontend/src/state/reducer.ts",
+  "line": 368,
+  "severity": "minor",
+  "problem": "The TS reducer's brief_derived and human_approve_research spread the whole d.brief over s.brief. state.py's _merge_brief keeps the immutable fields (idea, islands, population_per_island, generations, locked_genes, product_image_url). Forks rewrite generations only inside run_started, so the copied brief_derived and approve events still carry the parent's value.",
+  "failure_scenario": "Verified offline: forking a 2-generation run at gen 1 gives run_started generations=3, while the copied brief_derived and human_approve_research events say 2. state.py / GET /state report 3. The TS reducer ends at 2, so BreederPanel shows 'gen 2 / 2' and TreeScreen sizes from the wrong count. The two reducers disagree on every fork whose generations were bumped.",
+  "fix": "In reducer.ts, for brief_derived and human_approve_research, merge d.brief but keep idea, islands, population_per_island, generations, locked_genes and product_image_url from s.brief, as state.py does. Add a fork case to realLog.test.ts."
+ },
+ {
+  "file": "backend/llm.py",
+  "line": 355,
+  "severity": "minor",
+  "problem": "In web_search, each Source.snippet is built from the citation's cited_text plus the model's own text block (getattr(b,'text')). That snippet is stored as the source's evidence, shown in the UI, and passed to the extractor as 'untrusted web data' from that URL. Model-written sentences therefore count as page content. Results the model never cited are kept with their title as their only text, up to 4 per island, and can still be cited as sources.",
+  "failure_scenario": "Claude writes 'Oat lattes are the top winter seller in Tokyo [cite]' where the cited_text is only loosely related. The source card displays the model's sentence as if quoted from the page. The extractor then makes a 'sourced' finding from it (provider claude_web_search, confidence up to 1.0), and the predators treat the finding as SOURCED.",
+  "fix": "Store only cited_text, which is verbatim page text, in the snippet. Keep the model's sentence in a separate field if needed. Drop title-only results, or mark findings that cite only them as unsourced."
+ },
+ {
+  "file": "backend/research.py",
+  "line": 426,
+  "severity": "minor",
+  "problem": "The fallback chain's time windows overlap. gather_firecrawl may use the time up to remaining(0.55), and gather_claude's timeout is also max(10, remaining(0.55)). When Firecrawl times out with no sources, for example while queued behind the 2-slot semaphore and the 429 back-off sleeps, Claude web search gets only the 10-second floor. That is rarely enough for a multi-search call with pause_turn rounds.",
+  "failure_scenario": "On a free plan, 3 islands \u00d7 5 queries plus scrapes all share one 2-concurrency semaphore. A slow or rate-limited Firecrawl leaves an island with 0 sources at about 132s. gather_claude is then cancelled at 10s, and the island silently ends on model_knowledge (UNSOURCED), even though Claude web search was available and would have worked.",
+  "fix": "Give each provider its own share of the remaining time, for example cap Firecrawl at remaining(0.4) and give the next provider remaining(0.7). Or skip straight to Claude web search once Firecrawl is exhausted or rate-limited, instead of waiting out the window."
+ },
+ {
+  "file": "backend/seeding.py",
+  "line": 165,
+  "severity": "minor",
+  "problem": "The seeding code treats out['_mock_fallback'] like offline mock mode and back-fills inspired_by round-robin with real finding ids. In a real-LLM run whose seed call fell back to the MockLLM, canned template ads are shown as inspired by specific (possibly sourced) research findings. This contradicts the comment 'Real model output is never back-filled' and the honesty rule.",
+  "failure_scenario": "A real run's gen-0 seed call hits 3 failed attempts (429/overload), and MockLLM output is used for that island. Each canned ad gets one or two 'Inspired by' findings it was never built on. The UI 'Inspired by' panel and the gene-bank INSPIRED_BY edges credit those findings, which skews prior_insights win rates in later runs.",
+  "fix": "Only back-fill when llm.is_mock is True (fully offline). For _mock_fallback in a real run, leave inspired_by empty, or label the link as synthetic."
+ },
+ {
+  "file": "backend/runner.py",
+  "line": 137,
+  "severity": "minor",
+  "problem": "research_provider() looks up pick_provider/auto_provider/resolve_provider, which research.py does not define, so it always uses its own fallback logic. That logic uses settings.firecrawl_key_present, which ignores DARWIN_OFFLINE, and does not check hasattr(llm,'web_search'). provider_chain() honours both, so /api/health and the UI badge can name a provider that research will not use.",
+  "failure_scenario": "With DARWIN_OFFLINE=1, a FIRECRAWL_API_KEY in .env and a real LLM key, /api/health reports research_provider=firecrawl and the UI shows a Firecrawl badge, but run_research uses claude_web_search.",
+  "fix": "Return research.provider_chain('auto', self.llm)[0] directly and remove the dead name lookup."
+ }
+]

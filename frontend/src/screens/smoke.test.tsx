@@ -6,6 +6,7 @@ import type { Event } from '../types'
 import { reduceAll } from '../state/reducer'
 import { RunContext, type RunCtx } from '../state/context'
 import { WallScreen } from './WallScreen'
+import { ResearchScreen } from './ResearchScreen'
 import { TreeScreen } from './TreeScreen'
 import { IslandsScreen } from './IslandsScreen'
 import { GraveyardScreen } from './GraveyardScreen'
@@ -30,9 +31,9 @@ function render(node: React.ReactNode, upto = events.length) {
 }
 
 describe('screens render from fixture state', () => {
-  for (const upto of [1, 60, 120, events.length]) {
+  for (const upto of [1, 12, 40, 60, 120, events.length]) {
     it(`renders all screens after ${upto} events`, () => {
-      for (const el of [<WallScreen />, <TreeScreen />, <IslandsScreen />, <GraveyardScreen />, <FinalsScreen />, <WinnerScreen />, <BreederPanel />]) {
+      for (const el of [<ResearchScreen />, <WallScreen />, <TreeScreen />, <IslandsScreen />, <GraveyardScreen />, <FinalsScreen />, <WinnerScreen />, <BreederPanel />]) {
         expect(render(el, upto).length).toBeGreaterThan(50)
       }
     })
@@ -41,6 +42,17 @@ describe('screens render from fixture state', () => {
     const html = render(<FinalsScreen />)
     expect(html).toContain('awaiting brox import')
     expect(html).toContain('Simulated crowd (MiroFish or LLM panel)')
+  })
+  it('research screen shows provider label, struck finding and derived brief', () => {
+    const html = render(<ResearchScreen />)
+    expect(html).toContain('Synthetic sample (offline)')
+    expect(html).toContain('Derived brief')
+    expect(html).toContain('dropped')
+  })
+  it('ad modal shows what inspired a seeded ad', () => {
+    const s = reduceAll(events)
+    const id = Object.values(s.ads).find((a) => a.generation === 0)!.id
+    expect(render(<AdModal adId={id} onClose={() => {}} />)).toContain('Inspired by')
   })
   it('ad modal renders for every ad', () => {
     const s = reduceAll(events)

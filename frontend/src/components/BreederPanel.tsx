@@ -13,7 +13,7 @@ function pressureText(p: number, parents: number) {
 }
 
 export function BreederPanel() {
-  const { state, readOnly, runId, selectedAdId, navigateToRun, mode } = useRun()
+  const { state, readOnly, runId, selectedAdId, navigateToRun, mode, briefDraft = {}, setBriefDraft } = useRun()
   const act = useAction()
   const [reason, setReason] = useState('')
   const [pressure, setPressure] = useState(state.settings.selection_pressure)
@@ -26,6 +26,14 @@ export function BreederPanel() {
 
   const gen = state.generations.find((g) => g.index === state.current_generation)
   const awaiting = state.status === 'awaiting_approval'
+  const researchGate = state.status === 'awaiting_research_approval'
+  const researching = state.status === 'researching'
+  // only fields the breeder actually changed go into the approve patch
+  const briefPatch = Object.fromEntries(
+    Object.entries(briefDraft).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(state.brief[k as keyof typeof state.brief])),
+  )
+  const findings = state.research?.findings ?? []
+  const dropped = findings.filter((f) => f.dropped).length
   const selected = selectedAdId ? state.ads[selectedAdId] : null
   const why = () => reason.trim()
   const done = () => setReason('')
@@ -65,13 +73,57 @@ export function BreederPanel() {
         )}
       </section>
 
+      {(researchGate || researching) && (
+        <section>
+          <h3>Research gate</h3>
+          {researching ? (
+            <div className="small muted">
+              <span className="spinner" /> The research agents are working. You'll review their findings and the derived brief
+              before anything is bred.
+            </div>
+          ) : (
+            <div className="small muted">
+              {findings.length - dropped} findings kept{dropped ? `, ${dropped} struck` : ''}
+              {Object.keys(briefPatch).length ? ` · brief edited (${Object.keys(briefPatch).join(', ')})` : ''}. Strike findings
+              and edit the derived brief on the Research tab.
+            </div>
+          )}
+          <input
+            style={{ marginTop: '0.6rem' }}
+            placeholder="Reason / note for the log (optional)"
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            disabled={readOnly || !researchGate}
+          />
+          <button
+            className={'primary big approve' + (researchGate && !readOnly ? ' pulse' : '')}
+            style={{ marginTop: '0.6rem' }}
+            disabled={dis || !researchGate}
+            onClick={() =>
+              act.run(
+                () =>
+                  api
+                    .approveResearch(runId, Object.keys(briefPatch).length ? briefPatch : undefined, why() || 'research approved')
+                    .then((r) => (done(), setBriefDraft?.({}), r)),
+                'research approved — breeding gen 0',
+              )
+            }
+          >
+            Approve research &amp; breed gen 0
+          </button>
+        </section>
+      )}
+
       <section>
-        <input
-          placeholder="Reason for your next action (optional)"
-          value={reason}
-          onChange={(e) => setReason(e.target.value)}
-          disabled={readOnly}
-        />
+        {!(researchGate || researching) && (
+          <input
+            placeholder="Reason for your next action (optional)"
+            value={reason}
+            onChange={(e) => setReason(e.target.value)}
+            disabled={readOnly}
+          />
+        )}
+        {!(researchGate || researching) && (
         <button
           className={'primary big approve' + (awaiting && !readOnly ? ' pulse' : '')}
           style={{ marginTop: '0.6rem' }}
@@ -80,6 +132,7 @@ export function BreederPanel() {
         >
           {awaiting ? `Approve generation ${state.awaiting?.generation ?? state.current_generation}` : 'Approve generation'}
         </button>
+        )}
         {awaiting && state.awaiting && (
           <div className="small" style={{ marginTop: '0.5rem' }}>
             {Object.entries(state.awaiting.summary).map(([isl, s]) => (

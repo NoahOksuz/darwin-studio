@@ -1,6 +1,8 @@
 """Regression tests for the v2 review fixes — fully offline (MockLLM, memory gene bank unless noted)."""
 from __future__ import annotations
 
+import os
+
 import asyncio
 import json
 import sys
@@ -35,7 +37,7 @@ def make_manager():
 
 async def gated_run(m, generations=2, pop=4):
     run = await m.create_run(Brief(generations=generations, population_per_island=pop),
-                             BreederSettings(auto_approve=False))
+                             BreederSettings(auto_approve=False, auto_approve_research=True))
     await m.start(run.id)
     assert await m.wait_for_gate(run.id) == 0
     return run
@@ -169,7 +171,7 @@ async def test_finished_run_is_immutable(env):
     from backend.runner import ConflictError
 
     m = make_manager()
-    run = await m.create_run(Brief(generations=1, population_per_island=4), BreederSettings(auto_approve=True))
+    run = await m.create_run(Brief(generations=1, population_per_island=4), BreederSettings(auto_approve=True, auto_approve_research=True))
     await m.start(run.id)
     await m.wait(run.id, timeout=30)
     await m.start_finals(run.id)
@@ -223,7 +225,7 @@ async def test_interrupted_mid_generation_is_marked_error(env, monkeypatch):
 @pytest.mark.asyncio
 async def test_votes_dedupe_survives_restart(env):
     m = make_manager()
-    run = await m.create_run(Brief(generations=1, population_per_island=4), BreederSettings(auto_approve=True))
+    run = await m.create_run(Brief(generations=1, population_per_island=4), BreederSettings(auto_approve=True, auto_approve_research=True))
     await m.start(run.id)
     await m.wait(run.id, timeout=30)
     await m.start_finals(run.id)
@@ -266,7 +268,7 @@ async def test_mirofish_cold_cache_sets_up_in_background(env, monkeypatch):
     fake = FakeMF()
     monkeypatch.setattr(evo_mod.Evolution, "_get_mirofish", lambda self: fake)
     m = make_manager()
-    run = await m.create_run(Brief(generations=1, population_per_island=3), BreederSettings(auto_approve=True))
+    run = await m.create_run(Brief(generations=1, population_per_island=3), BreederSettings(auto_approve=True, auto_approve_research=True))
     await m.start(run.id)
     await m.wait(run.id, timeout=30)
     jd = [e.data for e in m.eventlog(run.id).events if e.type == "judging_done"]
@@ -339,7 +341,8 @@ def test_turing_fork_does_not_rehome_parent_ads():
     from backend.genebank import turing as T
     from backend.models import Ad, Genome
 
-    d = T.open_embedded_dir() or tempfile.mkdtemp(prefix="darwin_tdb_fix_")
+    # the conftest session dir is removed at exit; a bare mkdtemp here leaked ~1 GB per run into tmpfs /tmp
+    d = T.open_embedded_dir() or os.environ.get("TURINGDB_DIR") or tempfile.mkdtemp(prefix="darwin_tdb_fix_")
     bank = T.TuringGeneBank(d, graph="t_" + uuid.uuid4().hex[:8])
     g = Genome(hook="h", angle="a", emotion="e", format="f", visual_motif="v", claim="c", cta="t", audience_lens="x")
     parent = Run(brief=Brief())

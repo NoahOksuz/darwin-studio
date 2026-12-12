@@ -9,9 +9,34 @@ import type {
   Generation,
   GenerationStatus,
   Reaction,
+  ResearchDossier,
   RunStatus,
 } from '../types'
-import { DEFAULT_BRIEF, DEFAULT_SETTINGS, EMPTY_FINALS } from '../types'
+import { DEFAULT_BRIEF, DEFAULT_SETTINGS, EMPTY_FINALS, emptyDossier } from '../types'
+
+/** UI-only: live progress of one research query (research_started plan + research_query updates). */
+export interface ResearchQuery {
+  query_id: string
+  island: string | null
+  category: string
+  query: string
+  provider: string
+  status: 'planned' | 'running' | 'done' | 'failed'
+  results: number
+  seq: number
+}
+
+export interface ResearchExtras {
+  queries: Record<string, ResearchQuery>
+  queryOrder: string[]
+  /** seq at which each item arrived (for arrival animation) — keyed by source/finding id or competitor name|island */
+  arrivedSeq: Record<string, number>
+  counts: Record<string, number> | null
+  note: string | null
+  done: boolean
+  startedSeq: number
+  briefDerived: boolean
+}
 
 export interface FeedPost {
   seq: number
@@ -87,6 +112,7 @@ export interface RunState {
   generations: Generation[]
   ads: Record<string, Ad>
   finals: Finals
+  research: ResearchDossier | null
   parent_run_id: string | null
   forked_from_generation: number | null
   cost_usd_total: number
@@ -113,6 +139,7 @@ export interface RunState {
   winnerId: string | null
   finishStats: Record<string, number> | null
   logs: LogLine[]
+  researchUi: ResearchExtras
 }
 
 export function initialState(runId = ''): RunState {
@@ -125,6 +152,7 @@ export function initialState(runId = ''): RunState {
     generations: [],
     ads: {},
     finals: EMPTY_FINALS,
+    research: null,
     parent_run_id: null,
     forked_from_generation: null,
     cost_usd_total: 0,
@@ -150,6 +178,7 @@ export function initialState(runId = ''): RunState {
     winnerId: null,
     finishStats: null,
     logs: [],
+    researchUi: { queries: {}, queryOrder: [], arrivedSeq: {}, counts: null, note: null, done: false, startedSeq: -1, briefDerived: false },
   }
 }
 
@@ -200,6 +229,18 @@ function human(s: RunState, ev: Event, summary: string, ad_id?: string): HumanAc
   ]
 }
 
+function dossier(s: RunState): ResearchDossier {
+  return s.research ?? emptyDossier(s.brief.idea)
+}
+
+function arrived(s: RunState, key: string, seq: number): RunState['researchUi'] {
+  return { ...s.researchUi, arrivedSeq: { ...s.researchUi.arrivedSeq, [key]: seq } }
+}
+
+export function competitorKey(c: { name: string; island?: string | null }): string {
+  return `${c.name}|${c.island ?? ''}`
+}
+
 function name(s: RunState, id: string): string {
   return s.ads[id]?.species_name ?? id
 }
@@ -234,8 +275,145 @@ export function reduce(prev: RunState, ev: Event): RunState {
         created_at: run.created_at ?? ev.ts,
         phase: 'started',
       }
+      if (run.research && typeof run.research === 'object') s.research = { ...emptyDossier(), ...run.research }
       if (Array.isArray(run.generations) && run.generations.length) s.generations = run.generations
       if (run.ads && typeof run.ads === 'object') s.ads = { ...s.ads, ...run.ads }
+      break
+    }
+    // ---------------------------------------------------------------- research phase (CONTRACT §8 v2)
+    case 'research_started': {
+      const idea: string = d.idea ?? s.brief.idea
+      const queries: Record<string, ResearchQuery> = {}
+      const order: string[] = []
+      for (const q of (d.plan ?? []) as Record<string, unknown>[]) {
+        const id = String(q.query_id ?? order.length)
+        queries[id] = {
+          query_id: id,
+          island: (q.island as string | null) ?? null,
+          category: String(q.category ?? ''),
+          query: String(q.query ?? ''),
+          provider: String(q.provider ?? d.provider ?? ''),
+          status: 'planned',
+          results: 0,
+          seq: ev.seq,
+        }
+        order.push(id)
+      }
+      s = {
+        ...s,
+        status: 'researching',
+        brief: { ...s.brief, idea, ...(Array.isArray(d.islands) && d.islands.length ? { islands: d.islands } : {}) },
+        research: { ...emptyDossier(idea), ...(d.provider ? { provider: d.provider } : {}) },
+        researchUi: { queries, queryOrder: order, arrivedSeq: {}, counts: null, note: null, done: false, startedSeq: ev.seq, briefDerived: false },
+        phase: 'researching the market',
+      }
+      break
+    }
+    case 'research_query': {
+      const id = String(d.query_id ?? '')
+      if (!id) break
+      const old = s.researchUi.queries[id]
+      const q: ResearchQuery = {
+        query_id: id,
+        island: d.island ?? old?.island ?? null,
+        category: d.category ?? old?.category ?? '',
+        query: d.query ?? old?.query ?? '',
+        provider: d.provider ?? old?.provider ?? '',
+        status: d.status ?? old?.status ?? 'running',
+        results: d.results ?? old?.results ?? 0,
+        seq: ev.seq,
+      }
+      s = {
+        ...s,
+        researchUi: {
+          ...s.researchUi,
+          queries: { ...s.researchUi.queries, [id]: q },
+          queryOrder: old ? s.researchUi.queryOrder : [...s.researchUi.queryOrder, id],
+        },
+      }
+      break
+    }
+    case 'research_source': {
+      if (!d.source) break
+      const r = dossier(s)
+      s = { ...s, research: { ...r, sources: [...r.sources, d.source] }, researchUi: arrived(s, d.source.id, ev.seq) }
+      break
+    }
+    case 'research_finding': {
+      if (!d.finding) break
+      const r = dossier(s)
+      const f = { source_ids: [], confidence: 0.6, dropped: false, ...d.finding }
+      s = { ...s, research: { ...r, findings: [...r.findings, f] }, researchUi: arrived(s, f.id, ev.seq), phase: 'extracting findings' }
+      break
+    }
+    case 'research_competitor': {
+      if (!d.competitor) break
+      const r = dossier(s)
+      const c = { angle: '', source_ids: [], ...d.competitor }
+      s = { ...s, research: { ...r, competitors: [...r.competitors, c] }, researchUi: arrived(s, 'cmp:' + competitorKey(c), ev.seq) }
+      break
+    }
+    case 'research_profile': {
+      const p = d.profile
+      if (!p?.island) break
+      const r = dossier(s)
+      s = {
+        ...s,
+        research: { ...r, islands: { ...r.islands, [p.island]: { persona_hints: [], seasonal_context: '', cultural_notes: '', finding_ids: [], ...p } } },
+        researchUi: arrived(s, 'profile:' + p.island, ev.seq),
+        phase: 'synthesising island profiles',
+      }
+      break
+    }
+    case 'brief_derived':
+      s = {
+        ...s,
+        brief: { ...s.brief, ...(d.brief ?? {}) },
+        researchUi: { ...s.researchUi, briefDerived: true },
+        phase: 'brief derived',
+      }
+      break
+    case 'research_done': {
+      const r = dossier(s)
+      s = {
+        ...s,
+        research: {
+          ...r,
+          provider: d.provider ?? r.provider,
+          fallback_used: !!d.fallback_used,
+          cached: !!d.cached,
+          credits_used: d.credits_used ?? r.credits_used,
+          cost_usd: d.cost_usd ?? r.cost_usd,
+          duration_s: d.duration_s ?? r.duration_s,
+        },
+        researchUi: { ...s.researchUi, counts: d.counts ?? null, note: d.note ?? null, done: true },
+        phase: 'research done',
+      }
+      break
+    }
+    case 'research_awaiting_approval':
+      s = { ...s, status: 'awaiting_research_approval', phase: 'awaiting the breeder (research gate)' }
+      break
+    case 'human_drop_finding': {
+      const r = dossier(s)
+      const f = r.findings.find((x) => x.id === d.finding_id)
+      s = {
+        ...s,
+        research: { ...r, findings: r.findings.map((x) => (x.id === d.finding_id ? { ...x, dropped: true } : x)) },
+        humanLog: human(s, ev, `Struck finding: “${f ? (f.text.length > 70 ? f.text.slice(0, 70) + '…' : f.text) : d.finding_id}”`),
+      }
+      break
+    }
+    case 'human_approve_research': {
+      const r = dossier(s)
+      s = {
+        ...s,
+        brief: { ...s.brief, ...(d.brief ?? {}) },
+        research: { ...r, approved: true },
+        status: 'running',
+        phase: 'research approved',
+        humanLog: human(s, ev, 'Approved research & derived brief'),
+      }
       break
     }
     case 'run_forked':
@@ -253,7 +431,8 @@ export function reduce(prev: RunState, ev: Event): RunState {
         generations: upsertGen(s.generations, d.generation, { status: 'breeding' }),
         phase: d.phase === 'seed' ? 'seeding' : 'breeding',
         awaiting: null,
-        status: s.status === 'created' ? 'running' : s.status,
+        // a run that skipped the research gate (auto_approve_research) leaves 'researching' when gen 0 starts
+        status: s.status === 'created' || s.status === 'researching' || s.status === 'awaiting_research_approval' ? 'running' : s.status,
       }
       break
     case 'ad_born': {
@@ -264,7 +443,7 @@ export function reduce(prev: RunState, ev: Event): RunState {
       const ad_ids = g.ad_ids.includes(ad.id) ? g.ad_ids : [...g.ad_ids, ad.id]
       s = {
         ...s,
-        ads: { ...s.ads, [ad.id]: { ...ad, assets: ad.assets ?? [], fitness: ad.fitness ?? {} } },
+        ads: { ...s.ads, [ad.id]: { ...ad, assets: ad.assets ?? [], fitness: ad.fitness ?? {}, inspired_by: ad.inspired_by ?? [] } },
         generations: upsertGen(gens, ad.generation, { ad_ids }),
         bornSeq: { ...s.bornSeq, [ad.id]: ev.seq },
         current_generation: Math.max(s.current_generation, ad.generation),
@@ -593,4 +772,16 @@ export function lineagePath(s: RunState, id: string): Ad[] {
 /** Count of opinions collected (reactions + feed chatter). */
 export function opinionsCount(s: RunState): number {
   return Object.values(s.reactions).reduce((n, rs) => n + rs.length, 0) + s.feed.length
+}
+
+// ------------------------------------------------------------------ research selectors
+
+export function isResearchPhase(status: RunStatus): boolean {
+  return status === 'researching' || status === 'awaiting_research_approval'
+}
+
+/** Findings that inspired an ad, resolved from the dossier (unknown ids are skipped). */
+export function inspirationsOf(s: RunState, ad: Ad) {
+  const byId = new Map((s.research?.findings ?? []).map((f) => [f.id, f]))
+  return (ad.inspired_by ?? []).map((id) => byId.get(id)).filter((f): f is NonNullable<typeof f> => !!f)
 }

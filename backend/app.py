@@ -139,6 +139,16 @@ class VoteBody(BaseModel):
     voter_id: str
 
 
+class DropFindingBody(BaseModel):
+    finding_id: str
+    reason: str = ""
+
+
+class ApproveResearchBody(BaseModel):
+    brief: Optional[dict] = None   # partial edits: product, brand, audience_notes, brand_rules, banned_claims
+    reason: str = ""
+
+
 class QueryBody(BaseModel):
     name: str
     cypher: Optional[str] = None
@@ -171,13 +181,15 @@ async def health() -> dict:
         log.warning("health failed: %s", e)
         h = {"ok": False, "error": "health check failed"}
     # whitelist: never leak anything key-like
-    allowed = {"ok", "llm", "mock_llm", "fal", "mirofish", "firecrawl", "genebank", "demo_pacing", "error"}
+    allowed = {"ok", "llm", "mock_llm", "fal", "mirofish", "firecrawl", "genebank", "demo_pacing", "error",
+               "research_provider"}
     return {k: v for k, v in h.items() if k in allowed}
 
 
 @app.get("/api/defaults")
 async def defaults() -> dict:
-    return {"brief": Brief().model_dump(mode="json"), "settings": BreederSettings().model_dump(mode="json")}
+    b = Brief()
+    return {"idea": b.idea, "brief": b.model_dump(mode="json"), "settings": BreederSettings().model_dump(mode="json")}
 
 
 # --------------------------------------------------------------------------- runs
@@ -187,6 +199,8 @@ MAX_POPULATION, MAX_GENERATIONS, MAX_ISLANDS = 30, 20, 6
 @app.post("/api/runs")
 async def create_run(body: CreateRunBody) -> dict:
     b = body.brief or {}
+    if "idea" in b and not str(b.get("idea") or "").strip():
+        raise HTTPException(422, "idea is required (the only human input)")
     try:
         pop = int(b.get("population_per_island", 1) or 1)
         gens = int(b.get("generations", 1) or 1)
@@ -297,6 +311,19 @@ async def approve(run_id: str, body: Optional[ReasonBody] = None) -> dict:
     if not ok:
         return JSONResponse({"ok": False, "error": "run is not waiting at the gate"}, status_code=409)
     return {"ok": True}
+
+
+@app.post("/api/runs/{run_id}/research/drop_finding")
+async def research_drop_finding(run_id: str, body: DropFindingBody) -> dict:
+    await mgr().drop_finding(run_id, body.finding_id, body.reason)
+    return {"ok": True}
+
+
+@app.post("/api/runs/{run_id}/research/approve")
+async def research_approve(run_id: str, body: Optional[ApproveResearchBody] = None) -> dict:
+    body = body or ApproveResearchBody()
+    brief = await mgr().approve_research(run_id, body.brief, body.reason)
+    return {"ok": True, "brief": brief.model_dump(mode="json")}
 
 
 @app.post("/api/runs/{run_id}/veto")
@@ -464,6 +491,24 @@ async def genebank_priors(island: str, audience: Optional[str] = None) -> dict:
                 lst.append({"value": v, "win_rate": w, "n": n})
         out[k] = lst
     return out
+
+
+@app.get("/api/genebank/insights")
+async def genebank_insights(island: Optional[str] = None, limit: int = 8) -> list:
+    """Research insights (findings) that inspired surviving/winning ads across runs (gene bank)."""
+    gb = mgr().genebank
+    fn = getattr(gb, "prior_insights", None)
+    if fn is None:
+        return []
+    try:
+        try:
+            rows = await _maybe_await(fn(island, limit=max(1, min(int(limit), 50))))
+        except TypeError:
+            rows = await _maybe_await(fn(island))
+    except Exception as e:
+        log.warning("insights failed: %s", e)
+        return []
+    return [r for r in (rows or []) if isinstance(r, dict)]
 
 
 @app.get("/api/genebank/diff")

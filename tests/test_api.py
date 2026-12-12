@@ -36,7 +36,7 @@ def client(tmp_path, monkeypatch):
     reload_settings()
 
 
-SMALL = {"brief": {"population_per_island": 4, "generations": 2}, "settings": {"auto_approve": True}}
+SMALL = {"brief": {"population_per_island": 4, "generations": 2}, "settings": {"auto_approve": True, "auto_approve_research": True}}
 
 
 def wait_done(c, run_id, generations=2, timeout=30.0):
@@ -81,7 +81,8 @@ def make_run(c, body=SMALL):
 def test_health_and_defaults(client):
     h = client.get("/api/health").json()
     assert h["ok"] is True and h["llm"] == "mock"
-    assert set(h) <= {"ok", "llm", "mock_llm", "fal", "mirofish", "firecrawl", "genebank", "demo_pacing", "error"}
+    assert set(h) <= {"ok", "llm", "mock_llm", "fal", "mirofish", "firecrawl", "genebank", "demo_pacing", "error",
+                    "research_provider"}
     assert "key" not in json.dumps(h).lower()
     d = client.get("/api/defaults").json()
     assert d["brief"]["islands"] == ["UK", "Japan", "US"] and "selection_pressure" in d["settings"]
@@ -122,7 +123,7 @@ def test_full_run_state_events_replay(client):
 def test_gate_actions(client):
     import backend.runner as runner_mod
 
-    body = {"brief": {"population_per_island": 4, "generations": 2}, "settings": {"auto_approve": False}}
+    body = {"brief": {"population_per_island": 4, "generations": 2}, "settings": {"auto_approve": False, "auto_approve_research": True}}
     rid = make_run(client, body)
     t0 = time.time()
     while client.get(f"/api/runs/{rid}/state").json()["status"] != "awaiting_approval":

@@ -7,6 +7,20 @@ The reducer MUTATES `run` in place and returns it (cheap; the live backend keeps
 |-----------------------|-----------------------------------------------------------------------------------|
 | run_started           | copy every field of data.run (a Run without ads) into run; ads kept; status=running |
 | run_forked            | parent_run_id=data.parent_run_id; forked_from_generation=data.from_generation      |
+| research_started      | run.research = ResearchDossier(idea=data.idea, provider=data.provider) (fresh: a    |
+|                       |   restarted research phase replaces the old dossier); run.status="researching"     |
+| research_query        | no-op (progress display only)                                                      |
+| research_source       | research.sources: append data.source (replace same id)                             |
+| research_finding      | research.findings: append data.finding (replace same id)                           |
+| research_competitor   | research.competitors: append data.competitor (replace same name+island)            |
+| research_profile      | research.islands[profile.island] = data.profile                                    |
+| brief_derived         | run.brief = data.brief, but idea, islands, population_per_island, generations,     |
+|                       |   locked_genes and product_image_url are kept from the current brief (immutable)   |
+| research_done         | research.provider/fallback_used/cached/credits_used/cost_usd/duration_s = data.*   |
+| research_awaiting_approval | run.status="awaiting_research_approval"                                       |
+| human_drop_finding    | research.findings[data.finding_id].dropped = True                                  |
+| human_approve_research| run.brief = data.brief (same immutable fields kept as brief_derived);              |
+|                       |   research.approved=True; run.status="running"                                     |
 | generation_started    | ensure generations[g] (create if missing); its status="breeding";                  |
 |                       | current_generation=g; run.status="running"                                         |
 | ad_born               | ads[ad.id]=data.ad; append id to generations[ad.generation].ad_ids (create gen)    |
@@ -42,7 +56,8 @@ from __future__ import annotations
 import logging
 from typing import Iterable, Optional
 
-from backend.models import Ad, AdStatus, Asset, BreederSettings, Brief, Event, Finals, Generation, Run
+from backend.models import (Ad, AdStatus, Asset, BreederSettings, Brief, Competitor, Event, Finals, Finding,
+                            Generation, IslandProfile, ResearchDossier, Run, Source)
 
 log = logging.getLogger("darwin.state")
 
@@ -55,6 +70,24 @@ def _gen(run: Run, index: int) -> Generation:
     run.generations.append(g)
     run.generations.sort(key=lambda x: x.index)
     return g
+
+
+# Brief fields the research phase may never change (set by the human at create time / by gene locks).
+IMMUTABLE_BRIEF_FIELDS = ("idea", "islands", "population_per_island", "generations", "locked_genes", "product_image_url")
+
+
+def _merge_brief(run: Run, data: dict) -> Brief:
+    cur = run.brief.model_dump()
+    new = {**cur, **{k: v for k, v in (data or {}).items() if k in Brief.model_fields}}
+    for k in IMMUTABLE_BRIEF_FIELDS:
+        new[k] = cur[k]
+    return Brief.model_validate(new)
+
+
+def _research(run: Run) -> ResearchDossier:
+    if run.research is None:
+        run.research = ResearchDossier(idea=run.brief.idea)
+    return run.research
 
 
 def apply_event(run: Run, ev: Event) -> Run:
@@ -80,6 +113,48 @@ def _apply(run: Run, ev: Event) -> None:
     elif t == "run_forked":
         run.parent_run_id = d.get("parent_run_id")
         run.forked_from_generation = d.get("from_generation")
+    elif t == "research_started":
+        run.research = ResearchDossier(idea=str(d.get("idea") or run.brief.idea),
+                                       provider=d.get("provider") or "synthetic")
+        run.status = "researching"
+    elif t == "research_source":
+        src = Source.model_validate(d["source"])
+        r = _research(run)
+        r.sources = [x for x in r.sources if x.id != src.id] + [src]
+    elif t == "research_finding":
+        f = Finding.model_validate(d["finding"])
+        r = _research(run)
+        r.findings = [x for x in r.findings if x.id != f.id] + [f]
+    elif t == "research_competitor":
+        c = Competitor.model_validate(d["competitor"])
+        r = _research(run)
+        r.competitors = [x for x in r.competitors if not (x.name == c.name and x.island == c.island)] + [c]
+    elif t == "research_profile":
+        p = IslandProfile.model_validate(d["profile"])
+        _research(run).islands[p.island] = p
+    elif t == "brief_derived":
+        if d.get("brief"):
+            run.brief = _merge_brief(run, d["brief"])
+    elif t == "research_done":
+        r = _research(run)
+        if d.get("provider"):
+            r.provider = d["provider"]
+        r.fallback_used = bool(d.get("fallback_used", r.fallback_used))
+        r.cached = bool(d.get("cached", r.cached))
+        r.credits_used = int(d.get("credits_used") or 0)
+        r.cost_usd = float(d.get("cost_usd") or 0.0)
+        r.duration_s = float(d.get("duration_s") or 0.0)
+    elif t == "research_awaiting_approval":
+        run.status = "awaiting_research_approval"
+    elif t == "human_drop_finding":
+        for f in _research(run).findings:
+            if f.id == d.get("finding_id"):
+                f.dropped = True
+    elif t == "human_approve_research":
+        if d.get("brief"):
+            run.brief = _merge_brief(run, d["brief"])
+        _research(run).approved = True
+        run.status = "running"
     elif t == "generation_started":
         g = _gen(run, int(d.get("generation", 0)))
         g.status = "breeding"
@@ -193,7 +268,7 @@ def _apply(run: Run, ev: Event) -> None:
     elif t == "log":
         if d.get("fatal"):
             run.status = "error"
-    # predator_verdict, feed_post, selection_done, finals_exported, genebank_query: no-op
+    # predator_verdict, feed_post, selection_done, finals_exported, genebank_query, research_query: no-op
 
 
 def replay(events: Iterable[Event], run_id: Optional[str] = None) -> Run:

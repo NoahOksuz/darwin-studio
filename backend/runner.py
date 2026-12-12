@@ -5,7 +5,13 @@ Public API (all `async` unless noted; raise KeyError for unknown run/ad ids, Val
     create_run(brief: Brief|dict|None = None, settings: BreederSettings|dict|None = None) -> Run   (created, not started)
     get(run_id) -> Run                         live Run, or rebuilt from runs/<id>/events.jsonl if not in memory
     list_runs() -> list[dict]                  [{id, status, created_at, product, brief: {product}, parent_run_id, recorded, generations, events}]
-    start(run_id) -> None                      emits run_started and launches the evolution task
+    start(run_id) -> None                      emits run_started and launches the evolution task (research
+                                               phase -> research gate -> gen 0 ...)
+    drop_finding(run_id, finding_id, reason="") -> None  research gate only (human_drop_finding); ConflictError otherwise
+    approve_research(run_id, brief_patch=None, reason="") -> Brief   research gate only (human_approve_research);
+                                               brief_patch may edit product, brand, audience_notes, brand_rules,
+                                               banned_claims (idea/islands are immutable after start)
+    wait_for_research_gate(run_id, timeout=30) -> bool   test/CLI helper (True = paused at the research gate)
     approve(run_id, reason="") -> bool         releases the human gate (emits human_approve); False if not waiting
     veto(run_id, ad_id, reason="") -> list[str]          vetoes ad + alive descendants (human_veto)
     rescue(run_id, ad_id, reason="") -> None             (human_rescue)
@@ -47,6 +53,10 @@ from backend.eventlog import EventLog
 from backend.evolution import ALIVE, Evolution
 from backend.llm import LLM, get_llm
 from backend.models import GENE_KEYS, Ad, AdStatus, BreederSettings, Brief, Finals, Reaction, Run
+
+# Brief fields the human may edit at the research gate.
+RESEARCH_EDITABLE = ("product", "brand", "audience_notes", "brand_rules", "banned_claims")
+LIVE_STATUSES = ("researching", "awaiting_research_approval", "running", "awaiting_approval")
 from backend.state import apply_event, replay
 
 log = logging.getLogger("darwin.runner")
@@ -102,7 +112,33 @@ class RunManager:
         llm_name = "mock" if self.llm.is_mock else "anthropic"
         return {"ok": True, "llm": llm_name, "mock_llm": self.llm.is_mock, "fal": s.fal_key_present,
                 "mirofish": bool(s.mirofish_url), "firecrawl": s.firecrawl_key_present, "genebank": name,
-                "demo_pacing": s.demo_pacing}
+                "demo_pacing": s.demo_pacing, "research_provider": self.research_provider()}
+
+    def research_provider(self) -> str:
+        """What settings.research='auto' would pick right now (no network)."""
+        try:
+            from backend import research as rmod  # optional (another agent's module)
+
+            for fn_name in ("pick_provider", "auto_provider", "resolve_provider"):
+                fn = getattr(rmod, fn_name, None)
+                if callable(fn):
+                    try:
+                        return str(fn("auto", self.llm))
+                    except TypeError:
+                        try:
+                            return str(fn("auto"))
+                        except Exception:
+                            pass
+                    except Exception:
+                        pass
+        except Exception:
+            pass
+        s = get_settings()
+        if s.firecrawl_key_present and not self.llm.is_mock:
+            return "firecrawl"
+        if not self.llm.is_mock:
+            return "claude_web_search"
+        return "synthetic"
 
     # ------------------------------------------------------------------ internals
     def _attach(self, run: Run, elog: EventLog) -> None:
@@ -128,7 +164,7 @@ class RunManager:
         for ev in elog.events:
             if ev.type == "vote_cast" and ev.data.get("voter"):
                 vs[str(ev.data["voter"])] = str(ev.data.get("label") or "")
-        if run.status in ("running", "awaiting_approval"):
+        if run.status in LIVE_STATUSES:
             self._orphans.add(run_id)
             self._resume(run)
         return run
@@ -136,7 +172,8 @@ class RunManager:
     # ------------------------------------------------------------------ restart recovery
     def _resume_plan(self, run: Run) -> tuple[str, int]:
         """Where a run rebuilt from its log (no live task) stopped. Returns (kind, generation):
-        gate | fork_gate | breed | complete | interrupted."""
+        gate | fork_gate | breed | complete | interrupted | pre_gen0 (researching / research gate / approved
+        research but gen 0 not started: run_loop(start_generation=0) redoes only what is missing)."""
         events = self.logs[run.id].events
         committed = {int(e.data.get("generation", -1)) for e in events if e.type == "generation_committed"}
         last_c = max(committed, default=-1)
@@ -152,8 +189,11 @@ class RunManager:
             if t == "generation_committed":
                 g = int(d.get("generation", 0))
                 return ("breed" if g + 1 < run.brief.generations else "complete"), g + 1
-            if t in ("generation_started", "human_approve", "gen_seeded", "ad_born", "run_started"):
+            if t in ("generation_started", "human_approve", "gen_seeded", "ad_born"):
                 return "interrupted", last_c
+            if t == "run_started" or t.startswith("research_") or t in ("brief_derived", "human_drop_finding",
+                                                                         "human_approve_research"):
+                return "pre_gen0", 0
         return "interrupted", last_c
 
     def _resume(self, run: Run) -> None:
@@ -163,12 +203,17 @@ class RunManager:
         except RuntimeError:
             return  # retried on the next _ensure from async code
         self._orphans.discard(run.id)
-        if run.id in self.tasks or run.status not in ("running", "awaiting_approval"):
+        if run.id in self.tasks or run.status not in LIVE_STATUSES:
             return
         kind, g = self._resume_plan(run)
         elog = self.logs[run.id]
         log.info("resuming %s after restart: %s %s", run.id, kind, g)
-        if kind == "gate":
+        if kind == "pre_gen0":
+            where = ("the research gate" if run.status == "awaiting_research_approval" else
+                     "generation 0" if run.research is not None and run.research.approved else "the research phase")
+            elog.append_nowait("log", {"level": "info", "message": f"Server restarted — resumed at {where}."})
+            self._launch(run, start_generation=0)
+        elif kind == "gate":
             elog.append_nowait("log", {"level": "info", "message": f"Server restarted — resumed at the gate of generation {g}."})
             self._launch(run, start_generation=g, resume_at_gate=True)
         elif kind == "fork_gate":
@@ -207,6 +252,9 @@ class RunManager:
     async def create_run(self, brief: Union[Brief, dict, None] = None,
                          settings: Union[BreederSettings, dict, None] = None) -> Run:
         b = brief if isinstance(brief, Brief) else Brief.model_validate(brief or {})
+        if not (b.idea or "").strip():
+            raise ValueError("idea is required (the only human input)")
+        b.idea = b.idea.strip()
         st = settings if isinstance(settings, BreederSettings) else BreederSettings.model_validate(settings or {})
         run = Run(brief=b, settings=st)
         self._attach(run, EventLog(run.id, load_existing=False))
@@ -225,7 +273,7 @@ class RunManager:
                 continue
             elog = self.logs.get(rid)
             out.append({"id": run.id, "status": run.status, "created_at": run.created_at,
-                        "product": run.brief.product, "brief": {"product": run.brief.product},
+                        "idea": run.brief.idea, "product": run.brief.product, "brief": {"product": run.brief.product},
                         "parent_run_id": run.parent_run_id, "recorded": bool(elog and elog.path.exists()),
                         "generations": len(run.generations), "events": len(elog.events) if elog else 0})
         out.sort(key=lambda r: -r["created_at"])
@@ -263,6 +311,18 @@ class RunManager:
             await asyncio.sleep(0.01)
         raise TimeoutError("gate not reached")
 
+    async def wait_for_research_gate(self, run_id: str, timeout: float = 30.0) -> bool:
+        """Test/CLI helper: wait until the run is paused at the research gate (True) or past it (False)."""
+        t0 = time.time()
+        while time.time() - t0 < timeout:
+            evo = self.evos.get(run_id)
+            if evo is not None and evo.waiting_research:
+                return True
+            if evo is not None and (evo.done or evo.waiting_gate is not None):
+                return False
+            await asyncio.sleep(0.01)
+        raise TimeoutError("research gate not reached")
+
     def _drop_hook(self, run_id: str, evo: Evolution) -> None:
         try:
             self.logs[run_id].state_hooks.remove(evo._track)
@@ -278,6 +338,9 @@ class RunManager:
     async def approve(self, run_id: str, reason: str = "") -> bool:
         self._ensure(run_id)
         evo = self.evos.get(run_id)
+        if evo is not None and evo.waiting_research:  # generic "approve" at the research gate = approve as derived
+            await self.approve_research(run_id, None, reason)
+            return True
         if evo is None or evo.waiting_gate is None:
             return False
         g = evo.waiting_gate
@@ -285,6 +348,50 @@ class RunManager:
         await self._emit(run_id, "human_approve", {"generation": g, "reason": reason or "approved"})
         evo.gate.set()
         return True
+
+    def _research_gate(self, run_id: str) -> tuple[Run, Evolution]:
+        run = self._ensure(run_id)
+        self._require_open(run)
+        evo = self.evos.get(run_id)
+        if evo is None or not evo.waiting_research or run.research is None:
+            raise ConflictError("run is not waiting at the research gate")
+        return run, evo
+
+    async def drop_finding(self, run_id: str, finding_id: str, reason: str = "") -> None:
+        run, _evo = self._research_gate(run_id)
+        f = next((x for x in run.research.findings if x.id == finding_id), None)  # type: ignore[union-attr]
+        if f is None:
+            raise KeyError(f"unknown finding {finding_id}")
+        if f.dropped:
+            return
+        await self._emit(run_id, "human_drop_finding", {"finding_id": finding_id, "reason": reason or "dropped"})
+
+    async def approve_research(self, run_id: str, brief_patch: Optional[dict] = None, reason: str = "") -> Brief:
+        run, evo = self._research_gate(run_id)
+        patch = dict(brief_patch or {})
+        bad = [k for k in patch if k not in RESEARCH_EDITABLE and patch[k] != getattr(run.brief, k, None)]
+        if bad:
+            raise ValueError(f"brief fields {bad} cannot be edited at the research gate; editable: "
+                             f"{list(RESEARCH_EDITABLE)}")
+        edits = {k: v for k, v in patch.items() if k in RESEARCH_EDITABLE}
+        for k in ("brand_rules", "banned_claims"):
+            if k in edits:
+                v = edits[k]
+                if isinstance(v, str):
+                    v = [x for x in v.split("\n")]
+                edits[k] = [str(x).strip() for x in (v or []) if str(x).strip()]
+        for k in ("product", "brand", "audience_notes"):
+            if k in edits:
+                edits[k] = str(edits[k] or "").strip()
+                if not edits[k] and k != "audience_notes":
+                    raise ValueError(f"{k} cannot be empty")
+        brief = Brief.model_validate({**run.brief.model_dump(), **edits})
+        evo.waiting_research = False  # released now (no double approvals)
+        await self._emit(run_id, "human_approve_research", {"brief": brief.model_dump(mode="json"),
+                                                            "reason": reason or "approved",
+                                                            "edited": sorted(edits)})
+        evo.research_gate.set()
+        return run.brief
 
     def lineage(self, run: Run, ad_id: str) -> list[str]:
         root = self._ad(run, ad_id)
@@ -343,6 +450,8 @@ class RunManager:
         evo = self.evos.get(run_id)
         if new.auto_approve and evo is not None and evo.waiting_gate is not None:
             await self.approve(run_id, reason or "auto-approve switched on")
+        if new.auto_approve_research and evo is not None and evo.waiting_research:
+            await self.approve_research(run_id, None, reason or "auto-approve research switched on")
         return run.settings
 
     # ------------------------------------------------------------------ fork / rollback
@@ -392,7 +501,8 @@ class RunManager:
             raise ConflictError("finals already started")
         evo = self.evos.get(run_id)
         t = self.tasks.get(run_id)
-        if evo is not None and t is not None and not t.done() and evo.waiting_gate is None:
+        if evo is not None and t is not None and not t.done() and (evo.waiting_gate is None or run.research is not None
+                                                                     and not run.research.approved):
             raise ConflictError("a generation is being bred/screened/judged; start the finals at the gate "
                                 "or when evolution is complete")
         self._stop_evolution(run_id)

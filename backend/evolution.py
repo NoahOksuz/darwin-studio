@@ -7,6 +7,11 @@ a replay of events.jsonl are always identical.
     evo = Evolution(run, eventlog, llm, genebank)
     await evo.run_loop()                                     # fresh run: seed gen 0 ... last gen
     await evo.run_loop(start_generation=g+1, fork_gate=g)    # forked run: gate, then breed g+1 ...
+
+v2: a fresh run (start_generation=0) first runs the RESEARCH phase (backend/research.py: run_research, imported
+lazily; an in-engine synthetic dossier is used if it is missing or fails), commits it to the gene bank, waits at
+the RESEARCH GATE (unless settings.auto_approve_research), then seeds gen 0 from the research context. A run that
+already has a completed research phase in its log (forks, restarts) never researches again.
 """
 from __future__ import annotations
 
@@ -21,11 +26,12 @@ from backend.config import get_settings
 from backend.eventlog import EventLog
 from backend.judges.local_crowd import LocalCrowd
 from backend.llm import LLM
-from backend.models import SOURCE_LABELS, Ad, AdStatus, Reaction, Run
+from backend.models import (SOURCE_LABELS, Ad, AdStatus, Brief, Finding, IslandProfile, Reaction,
+                            ResearchDossier, Run)
 from backend.llm import REWRITE_SCHEMA
 from backend.operators import REWRITE_SYSTEM, make_child, select, tournament_size
 from backend.predators import MOCK_FALLBACK_TAG, screen
-from backend.seeding import make_ad, seed_generation
+from backend.seeding import island_findings, make_ad, seed_generation
 
 log = logging.getLogger("darwin.evolution")
 
@@ -42,6 +48,9 @@ class Evolution:
         self.settings = get_settings()
         self.gate = asyncio.Event()
         self.waiting_gate: Optional[int] = None
+        self.research_gate = asyncio.Event()
+        self.waiting_research = False      # True while paused at the research gate (before gen 0)
+        self.researching = False
         self.reactions: dict[str, dict] = {}
         self.local_crowd = LocalCrowd(llm, run.id, self.settings.runs_dir)
         self._mirofish: Any = None
@@ -127,11 +136,16 @@ class Evolution:
     async def run_loop(self, start_generation: int = 0, fork_gate: Optional[int] = None,
                        resume_at_gate: bool = False) -> None:
         """resume_at_gate=True: the run was rebuilt from its log while paused at the human gate of
-        `start_generation` (server restart) — re-await that gate, then continue normally."""
+        `start_generation` (server restart) — re-await that gate, then continue normally.
+        start_generation=0 also covers a restart during research / at the research gate."""
         try:
             if resume_at_gate:
                 pass
             elif start_generation == 0:
+                if self.run.research is None or not self.research_complete():
+                    await self.research()
+                if self.run.research is None or not self.run.research.approved:
+                    await self.await_research_approval()
                 await self.seed()
             else:
                 if fork_gate is not None:
@@ -172,6 +186,132 @@ class Evolution:
             self.breeding = False
             self.done = True
 
+    # ------------------------------------------------------------------ research (v2)
+    def research_complete(self) -> bool:
+        """True if the log has a research_done after the last research_started."""
+        for ev in reversed(self.log.events):
+            if ev.type == "research_done":
+                return True
+            if ev.type == "research_started":
+                return False
+        return False
+
+    def _profile(self, island: str) -> Optional[IslandProfile]:
+        r = self.run.research
+        return r.islands.get(island) if r is not None else None
+
+    def _findings(self, island: str) -> Optional[list[Finding]]:
+        return island_findings(self.run.research, island) if self.run.research is not None else None
+
+    async def research(self) -> None:
+        """Research phase: backend.research.run_research emits research_* events through self.emit; if the
+        module is missing or crashes, an in-engine synthetic dossier (clearly labelled) is emitted instead."""
+        t0 = time.time()
+        brief = self.run.brief
+        self.researching = True
+        try:
+            fn = None
+            try:
+                from backend.research import run_research  # lazy: written by another agent, optional
+
+                fn = run_research
+            except Exception as e:
+                log.warning("research module unavailable: %s", e)
+                await self.emit("log", {"level": "warn", "message": (
+                    f"Research module unavailable ({type(e).__name__}); using a SYNTHETIC offline dossier "
+                    "(not real research).")})
+            dossier: Optional[ResearchDossier] = None
+            if fn is not None:
+                try:
+                    dossier = await fn(brief.idea, list(brief.islands), self.run.settings, self.llm, self.emit,
+                                       genebank=self.genebank, run_id=self.run.id, base_brief=brief)
+                except asyncio.CancelledError:
+                    raise
+                except Exception as e:
+                    log.exception("research failed")
+                    await self.emit("log", {"level": "warn", "message": (
+                        f"Research failed ({type(e).__name__}: {str(e)[:160]}); using a SYNTHETIC offline dossier "
+                        "(not real research).")})
+                    dossier = None
+            if not self.research_complete():
+                if isinstance(dossier, ResearchDossier) and dossier.findings:
+                    await self._emit_dossier(dossier, None, t0, note="research returned without events; replayed")
+                else:
+                    d2, b2 = synthetic_dossier(brief.idea, list(brief.islands), brief)
+                    await self._emit_dossier(d2, b2, t0, note="in-engine synthetic fallback — not real research")
+            await self.flush_cost("research")
+        finally:
+            self.researching = False
+        await self._commit_research()
+
+    async def _emit_dossier(self, d: ResearchDossier, brief: Optional[Brief], t0: float, note: str = "") -> None:
+        await self.emit("research_started", {"idea": d.idea, "islands": list(self.run.brief.islands),
+                                             "provider": d.provider, "plan": [], "fallback": True})
+        for src in d.sources:
+            await self.emit("research_source", {"source": src.model_dump(mode="json")})
+        for f in d.findings:
+            await self.emit("research_finding", {"finding": f.model_dump(mode="json")})
+        for c in d.competitors:
+            await self.emit("research_competitor", {"competitor": c.model_dump(mode="json")})
+        for p in d.islands.values():
+            await self.emit("research_profile", {"profile": p.model_dump(mode="json")})
+        await self.emit("brief_derived", {"brief": (brief or self.run.brief).model_dump(mode="json")})
+        await self.emit("research_done", {
+            "provider": d.provider, "fallback_used": True, "cached": False,
+            "counts": {"sources": len(d.sources), "findings": len(d.findings), "competitors": len(d.competitors)},
+            "credits_used": 0, "cost_usd": 0.0, "duration_s": round(time.time() - t0, 2), "note": note})
+
+    async def _commit_research(self) -> None:
+        fn = getattr(self.genebank, "commit_research", None)
+        if fn is None or self.run.research is None:
+            return
+        try:
+            cid = await asyncio.wait_for(fn(self.run), timeout=30)
+            if cid:
+                await self.emit("log", {"level": "info", "message": f"Research committed to the gene bank ({cid}).",
+                                        "research_commit": str(cid)})
+        except Exception as e:
+            log.warning("research commit failed: %s", e)
+            await self.emit("log", {"level": "warn", "message": f"Gene bank research commit failed: {type(e).__name__}"})
+
+    def research_summary(self) -> dict:
+        r = self.run.research
+        if r is None:
+            return {}
+        per = {}
+        for isl in self.run.brief.islands:
+            per[isl] = len([f for f in r.findings if f.island == isl and not f.dropped])
+        return {"provider": r.provider, "fallback_used": r.fallback_used, "cached": r.cached,
+                "sources": len(r.sources), "findings": len([f for f in r.findings if not f.dropped]),
+                "competitors": len(r.competitors), "findings_per_island": per,
+                "global_findings": len([f for f in r.findings if f.island is None and not f.dropped])}
+
+    async def await_research_approval(self) -> None:
+        """RESEARCH GATE: the human reviews the derived brief + findings (may drop findings / edit the brief),
+        then RunManager.approve_research emits human_approve_research and releases it."""
+        if self.run.settings.auto_approve_research:
+            await self.emit("human_approve_research", {"brief": self.run.brief.model_dump(mode="json"),
+                                                       "reason": "auto-approved (settings.auto_approve_research)",
+                                                       "auto": True})
+            return
+        self.research_gate.clear()
+        self.waiting_research = True
+        await self.emit("research_awaiting_approval", {"summary": self.research_summary()})
+        try:
+            await self.research_gate.wait()
+        finally:
+            self.waiting_research = False
+
+    async def _insights(self, island: str) -> list[dict]:
+        fn = getattr(self.genebank, "prior_insights", None)
+        if fn is None:
+            return []
+        try:
+            return list(await asyncio.wait_for(fn(island), timeout=10) or [])
+        except Exception as e:
+            log.warning("prior insights failed: %s", e)
+            return []
+
     # ------------------------------------------------------------------ phases
     async def seed(self) -> None:
         g = 0
@@ -188,7 +328,8 @@ class Evolution:
             except Exception as e:
                 log.warning("seed material failed: %s", e)
             ads = await seed_generation(self.run.brief, island, self.run.brief.population_per_island, priors,
-                                        self.llm, run_id=self.run.id, generation=g, seed_material=material)
+                                        self.llm, run_id=self.run.id, generation=g, seed_material=material,
+                                        research=self.run.research, insights=await self._insights(island))
             ids = []
             for ad in ads:
                 await self.emit("ad_born", {"ad": ad.model_dump(mode="json")})
@@ -254,14 +395,23 @@ class Evolution:
                 fields = {**genome, "headline": out.get("headline"), "script": out.get("script"),
                           "species_name": out.get("species_name") or src.species_name}
                 return make_ad(fields, run_id=self.run.id, generation=g, island=island, brief=brief,
-                               origin=origin, parents=[src.id], mutated=changed)
+                               origin=origin, parents=[src.id], mutated=changed, inspired_by=self._keep(src, island))
             except Exception as e:  # fall back to the template copy (still coherent with the genome)
                 log.warning("lock rewrite failed for %s: %s", src.id, e)
                 return make_ad(dict(genome), run_id=self.run.id, generation=g, island=island, brief=brief,
-                               origin=origin, parents=[src.id], mutated=changed)
+                               origin=origin, parents=[src.id], mutated=changed, inspired_by=self._keep(src, island))
         return Ad(run_id=self.run.id, generation=g, island=island, parents=[src.id], origin=origin,
-                  mutated_genes=[], genome=genome, headline=src.headline, script=src.script,
-                  species_name=src.species_name)
+                  mutated_genes=[], inspired_by=self._keep(src, island), genome=genome, headline=src.headline,
+                  script=src.script, species_name=src.species_name)
+
+    def _keep(self, src: Ad, island: str) -> list[str]:
+        """inspired_by carried by a copy: never a dropped/unknown finding (migrants keep the findings of their
+        home island — they are still what inspired the concept)."""
+        r = self.run.research
+        if r is None:
+            return list(src.inspired_by or [])
+        ok = {f.id for f in r.findings if not f.dropped}
+        return [i for i in (src.inspired_by or []) if i in ok]
 
     def _late_rescues(self, prev: int, island: str) -> list[Ad]:
         """Ads on `island` from ANY earlier generation that were rescued after the previous breed
@@ -301,7 +451,8 @@ class Evolution:
         if not pool:
             await self.emit("log", {"level": "warn", "message": f"{island}: no surviving parents in gen {prev}; reseeding"})
             ads = await seed_generation(self.run.brief, island, pop, await self._priors(island), self.llm,
-                                        run_id=self.run.id, generation=g)
+                                        run_id=self.run.id, generation=g, research=self.run.research,
+                                        insights=await self._insights(island))
             new = ads
         else:
             clones = [self._clone(e, g, island, "elite") for e in elites[:pop]]
@@ -329,7 +480,7 @@ class Evolution:
                     pair = [pool[0]]
                 jobs.append(make_child(pair, brief=self.run.brief, island=island, generation=g, run_id=self.run.id,
                                        settings=s, priors=priors, llm=self.llm, rng=random.Random(rng.random()),
-                                       force_mutation=len(pair) == 1))
+                                       force_mutation=len(pair) == 1, findings=self._findings(island)))
             results = await asyncio.gather(*jobs, return_exceptions=True)
             for r in results:
                 if isinstance(r, Ad):
@@ -354,7 +505,8 @@ class Evolution:
         ads = self.ads_of(g, None, (AdStatus.alive,))
         if not ads:
             return
-        verdicts = await screen(ads, self.run.brief, self.llm, context={"run_id": self.run.id, "generation": g})
+        verdicts = await screen(ads, self.run.brief, self.llm, context={"run_id": self.run.id, "generation": g},
+                                research=self.run.research)
         kills: dict[str, tuple[str, str]] = {}
         for ad_id, predator, verdict, reason in verdicts:
             judge = SOURCE_LABELS[predator]
@@ -432,7 +584,8 @@ class Evolution:
         if missing:
             if reactions:
                 note = (note + "; " if note else "") + f"{len(missing)} ads scored by local panel"
-            reactions += await self.local_crowd.evaluate(missing, island, self.run.brief, self._feed)
+            reactions += await self.local_crowd.evaluate(missing, island, self.run.brief, self._feed,
+                                                         profile=self._profile(island))
         for r in reactions:
             if r.ad_id not in self.run.ads:
                 continue
@@ -542,3 +695,93 @@ class Evolution:
             return 1
 
         return sum(await asyncio.gather(*[one(a) for a in ad_ids]))
+
+
+# --------------------------------------------------------------------------- #
+# In-engine synthetic research fallback (used only if backend/research.py is missing or crashes).
+# Everything here is labelled provider="synthetic", has no sources and claims nothing specific.
+# --------------------------------------------------------------------------- #
+
+_ISLAND_HINTS: dict[str, dict[str, Any]] = {
+    "UK": {"persona_hints": ["urban commuters 25-40", "students and young professionals", "local regulars 45-65",
+                             "remote workers using cafés as offices"],
+           "culture": "Understatement and dry humour land better than hype; neighbourhood loyalty matters.",
+           "channels": "Instagram, TikTok and out-of-home near transport hubs are typical launch channels.",
+           "regulation": "UK ads follow the CAP Code (ASA): no misleading or unsubstantiated claims; health claims are tightly restricted."},
+    "Japan": {"persona_hints": ["office workers 25-45", "university students", "seasonal-limited-edition fans",
+                                "konbini-coffee regulars"],
+              "culture": "Seasonal limited editions (kisetsu gentei) and craftsmanship cues are valued; avoid loud hard-sell.",
+              "channels": "LINE, Instagram, X and in-store POP are typical launch channels.",
+              "regulation": "Japan's Act against Unjustifiable Premiums and Misleading Representations restricts exaggerated or misleading claims."},
+    "US": {"persona_hints": ["suburban parents 30-45", "Gen Z coffee-shop regulars", "busy professionals",
+                             "seasonal-drink enthusiasts"],
+           "culture": "Bold, upbeat, personal-benefit messaging; seasonal drinks are a cultural ritual.",
+           "channels": "Instagram, TikTok and app-based loyalty pushes are typical launch channels.",
+           "regulation": "FTC rules: claims must be truthful and substantiated; endorsements must be disclosed."},
+}
+
+
+def _season(island: str) -> str:
+    m = time.localtime().tm_mon
+    south = island.lower() in ("australia", "au", "nz", "new zealand", "brazil", "south africa", "argentina")
+    names = ["winter", "spring", "summer", "autumn"] if not south else ["summer", "autumn", "winter", "spring"]
+    season = names[(m % 12) // 3]
+    holiday = " Holiday/gifting season is underway." if m in (11, 12) else ""
+    return f"Launch month {time.strftime('%B')}: {season} in {island}.{holiday}"
+
+
+def _brand_from_idea(idea: str) -> str:
+    """'A London specialty café launching a winter drink' -> 'London specialty café' (placeholder brand)."""
+    import re
+
+    head = re.split(r"\b(launching|opening|introducing|selling|offering|with|that|for)\b", idea.strip(), 1,
+                     flags=re.I)[0].strip(" ,.-")
+    head = re.sub(r"^(a|an|the|our|my)\s+", "", head, flags=re.I).strip()
+    return (head[:60] or "Your brand") + " (placeholder — edit at the research gate)"
+
+
+def synthetic_dossier(idea: str, islands: list[str], base: Brief) -> tuple[ResearchDossier, Brief]:
+    """A generic, clearly-labelled synthetic dossier + derived brief from the idea alone (no network, no LLM)."""
+    import hashlib
+
+    def fid(*parts: str) -> str:
+        return "fnd_" + hashlib.sha1("|".join(parts).encode()).hexdigest()[:10]
+
+    tag = "[synthetic] "
+    findings: list[Finding] = []
+    profiles: dict[str, IslandProfile] = {}
+    for isl in islands:
+        h = _ISLAND_HINTS.get(isl, {"persona_hints": ["young urban adults", "families", "older locals"],
+                                    "culture": f"Local tone and references matter in {isl}.",
+                                    "channels": "Social video and local out-of-home are typical launch channels.",
+                                    "regulation": "Local advertising law prohibits misleading or unsubstantiated claims."})
+        rows = [("demographics", f"Likely core buyers in {isl}: " + ", ".join(h["persona_hints"][:3]) + "."),
+                ("seasonal", _season(isl)),
+                ("culture", h["culture"]),
+                ("channels", h["channels"]),
+                ("regulation", h["regulation"])]
+        ids = []
+        for cat, text in rows:
+            f = Finding(id=fid(idea, isl, cat), island=isl, category=cat, text=tag + text, source_ids=[],
+                        confidence=0.3, provider="synthetic")
+            findings.append(f)
+            ids.append(f.id)
+        profiles[isl] = IslandProfile(island=isl, audience_notes=tag + f"Generic audience sketch for {isl} (no research).",
+                                      persona_hints=list(h["persona_hints"]), seasonal_context=_season(isl),
+                                      cultural_notes=h["culture"], finding_ids=ids)
+    findings.append(Finding(id=fid(idea, "global", "competitors"), island=None, category="competitors",
+                            text=tag + "Incumbents in this category usually compete on convenience and price; "
+                                       "craft, place and story are the open angles.",
+                            source_ids=[], confidence=0.3, provider="synthetic"))
+    dossier = ResearchDossier(idea=idea, provider="synthetic", fallback_used=True, findings=findings, islands=profiles)
+    if idea.strip() == Brief().idea:
+        brief = base.model_copy(deep=True)
+    else:
+        brief = base.model_copy(update={
+            "product": idea.strip()[:120],
+            "brand": _brand_from_idea(idea),
+            "audience_notes": "Synthetic placeholder — no research was available. Edit at the research gate.",
+            "brand_rules": ["Tone is warm and credible", "No health claims", "No discount or price-promotion language",
+                            "Follow each market's advertising rules"],
+        }, deep=True)
+    return dossier, brief

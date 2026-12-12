@@ -34,7 +34,7 @@ def make_manager():
 
 async def full_run(m, generations=3, pop=10, auto=True, **settings):
     run = await m.create_run(Brief(generations=generations, population_per_island=pop),
-                             BreederSettings(auto_approve=auto, **settings))
+                             BreederSettings(auto_approve=auto, **{"auto_approve_research": True, **settings}))
     await m.start(run.id)
     if auto:
         await m.wait(run.id, timeout=60)

@@ -51,7 +51,7 @@ def assert_replay_equals_live(run_id: str, live: Run):
 @pytest.mark.asyncio
 async def test_replay_equals_live_auto_run(env):
     m = make_manager()
-    run = await m.create_run(Brief(), BreederSettings(auto_approve=True))
+    run = await m.create_run(Brief(), BreederSettings(auto_approve=True, auto_approve_research=True))
     await m.start(run.id)
     await m.wait(run.id, timeout=60)
     await m.start_finals(run.id)
@@ -65,7 +65,7 @@ async def test_replay_equals_live_auto_run(env):
 @pytest.mark.asyncio
 async def test_replay_equals_live_with_human_actions_and_fork(env):
     m = make_manager()
-    run = await m.create_run(Brief(generations=2), BreederSettings(auto_approve=False))
+    run = await m.create_run(Brief(generations=2), BreederSettings(auto_approve=False, auto_approve_research=True))
     await m.start(run.id)
     await m.wait_for_gate(run.id)
     gen0 = [a for a in run.ads.values() if a.generation == 0]

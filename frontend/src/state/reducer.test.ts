@@ -105,3 +105,77 @@ describe('reducer parity with backend/state.py (review fixes)', () => {
     expect(s.brief.locked_genes.cta).toBeUndefined()
   })
 })
+
+describe('research phase (CONTRACT §8 v2)', () => {
+  let seq = 0
+  const ev = (type: string, data: Record<string, unknown>): Event =>
+    ({ seq: seq++, ts: 1000 + seq, run_id: 'run_r', type, data }) as unknown as Event
+  const src = { id: 'src_1', url: 'https://example.org/a', title: 'A', island: 'UK', query: 'q', provider: 'firecrawl', snippet: '', fetched_at: 0 }
+  const fnd = { id: 'fnd_1', island: 'UK', category: 'seasonal', text: 'Dark by 4pm', source_ids: ['src_1'], confidence: 0.7, provider: 'firecrawl', dropped: false }
+  const steps: Event[] = [
+    ev('run_started', { run: { id: 'run_r', brief: { idea: 'An idea', islands: ['UK', 'Japan'] }, settings: {}, status: 'created' } }),
+    ev('research_started', { idea: 'An idea', islands: ['UK', 'Japan'], provider: 'firecrawl', plan: [{ query_id: 'q1', island: 'UK', category: 'seasonal', query: 'uk winter' }] }),
+    ev('research_query', { query_id: 'q1', island: 'UK', category: 'seasonal', query: 'uk winter', provider: 'firecrawl', status: 'running', results: 0 }),
+    ev('research_source', { source: src }),
+    ev('research_query', { query_id: 'q1', status: 'done', results: 1 }),
+    ev('research_finding', { finding: fnd }),
+    ev('research_competitor', { competitor: { name: 'Pret', island: 'UK', angle: 'speed', source_ids: ['src_1'], provider: 'firecrawl' } }),
+    ev('research_profile', { profile: { island: 'UK', audience_notes: 'Londoners', persona_hints: ['p1'], seasonal_context: 'dark', cultural_notes: '', finding_ids: ['fnd_1'] } }),
+    ev('brief_derived', { brief: { idea: 'An idea', product: 'Derived latte', brand: 'Derived brand', brand_rules: ['r1'], banned_claims: ['b1'] } }),
+    ev('research_done', { provider: 'claude_web_search', fallback_used: true, cached: true, counts: { sources: 1, findings: 1, competitors: 1 }, credits_used: 3, cost_usd: 0.02, duration_s: 4.5 }),
+    ev('research_awaiting_approval', {}),
+  ]
+
+  it('builds the dossier and pauses at the research gate', () => {
+    const s = reduceAll(steps)
+    expect(s.status).toBe('awaiting_research_approval')
+    expect(s.research?.idea).toBe('An idea')
+    expect(s.research?.sources).toHaveLength(1)
+    expect(s.research?.findings[0].text).toBe('Dark by 4pm')
+    expect(s.research?.competitors[0].name).toBe('Pret')
+    expect(s.research?.islands.UK.audience_notes).toBe('Londoners')
+    expect(s.research?.provider).toBe('claude_web_search')
+    expect(s.research?.fallback_used).toBe(true)
+    expect(s.research?.cached).toBe(true)
+    expect(s.research?.credits_used).toBe(3)
+    expect(s.research?.cost_usd).toBe(0.02)
+    expect(s.research?.duration_s).toBe(4.5)
+    expect(s.research?.approved).toBe(false)
+    expect(s.brief.product).toBe('Derived latte')
+    expect(s.researchUi.queries.q1.status).toBe('done')
+    expect(s.researchUi.queries.q1.results).toBe(1)
+    expect(s.researchUi.briefDerived).toBe(true)
+  })
+
+  it('is researching mid-way', () => {
+    expect(reduceAll(steps.slice(0, 4)).status).toBe('researching')
+  })
+
+  it('drop finding + approve research', () => {
+    let s = reduceAll(steps)
+    s = reduce(s, ev('human_drop_finding', { finding_id: 'fnd_1', reason: 'wrong' }))
+    expect(s.research?.findings[0].dropped).toBe(true)
+    expect(s.humanLog.at(-1)?.reason).toBe('wrong')
+    s = reduce(s, ev('human_approve_research', { brief: { ...s.brief, product: 'Edited latte' }, reason: 'ok' }))
+    expect(s.status).toBe('running')
+    expect(s.research?.approved).toBe(true)
+    expect(s.brief.product).toBe('Edited latte')
+    expect(s.brief.idea).toBe('An idea')
+  })
+
+  it('auto-approved research leaves researching when gen 0 starts', () => {
+    const s = reduce(reduceAll(steps.slice(0, -1)), ev('generation_started', { generation: 0, phase: 'seed' }))
+    expect(s.status).toBe('running')
+  })
+
+  it('the fixture has a research phase and ads cite findings', () => {
+    const s = reduceAll(events)
+    expect(s.research?.approved).toBe(true)
+    expect(s.research?.findings.some((f) => f.dropped)).toBe(true)
+    expect(s.research?.provider).toBe('synthetic')
+    const gen0 = Object.values(s.ads).filter((a) => a.generation === 0)
+    expect(gen0.every((a) => a.inspired_by.length > 0)).toBe(true)
+    const ids = new Set(s.research?.findings.map((f) => f.id))
+    expect(gen0.every((a) => a.inspired_by.every((id) => ids.has(id)))).toBe(true)
+  })
+})

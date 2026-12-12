@@ -56,6 +56,31 @@ export interface Health {
   mirofish: boolean
   firecrawl: boolean
   genebank: 'turingdb' | 'memory' | string
+  /** optional (newer backends): the research provider settings.research = 'auto' would use */
+  research?: string
+  /** backend field name (CONTRACT §8): what settings.research = 'auto' resolves to */
+  research_provider?: string
+}
+
+/** Provider 'auto' will pick, from /api/health (CONTRACT §8 fallback chain). */
+export function autoResearchProvider(h: Health | null): string | null {
+  if (!h) return null
+  if (h.research_provider && h.research_provider !== 'auto') return h.research_provider
+  if (h.research && h.research !== 'auto') return h.research
+  if (h.firecrawl && h.llm !== 'mock') return 'firecrawl'
+  if (h.llm === 'anthropic') return 'claude_web_search'
+  return 'synthetic'
+}
+
+export interface InsightRow {
+  finding?: string
+  text?: string
+  category?: string
+  island?: string | null
+  wins?: number
+  total?: number
+  win_rate?: number
+  [k: string]: unknown
 }
 
 export interface RunListItem {
@@ -95,7 +120,8 @@ const enc = encodeURIComponent
 export const api = {
   health: () => req<Health>('GET', '/api/health'),
   defaults: () => req<{ brief: Brief; settings: BreederSettings }>('GET', '/api/defaults'),
-  createRun: (brief: Brief, settings: BreederSettings) =>
+  /** v2: the brief is idea-only ({idea, islands, population_per_island, generations}); research derives the rest */
+  createRun: (brief: Partial<Brief>, settings: Partial<BreederSettings>) =>
     req<{ run_id: string }>('POST', '/api/runs', { brief, settings }),
   listRuns: () => req<RunListItem[]>('GET', '/api/runs'),
   runState: (id: string) => req<Run>('GET', `/api/runs/${enc(id)}/state`),
@@ -130,6 +156,13 @@ export const api = {
   /** run_id: the run being viewed — the query is recorded only there (and never into a finished run) */
   query: (name: string, cypher?: string, run_id?: string) =>
     req<GenebankQueryResult>('POST', '/api/genebank/query', { name, cypher, run_id }),
+  // ---- research (CONTRACT §8 v2)
+  dropFinding: (id: string, finding_id: string, reason: string) =>
+    req<{ ok: boolean }>('POST', `/api/runs/${enc(id)}/research/drop_finding`, { finding_id, reason }),
+  approveResearch: (id: string, briefPatch: Partial<Brief> | undefined, reason: string) =>
+    req<{ ok: boolean; brief: Brief }>('POST', `/api/runs/${enc(id)}/research/approve`, { brief: briefPatch, reason }),
+  insights: (island?: string) =>
+    req<InsightRow[]>('GET', `/api/genebank/insights${island ? `?island=${enc(island)}` : ''}`),
 }
 
 export function errText(e: unknown): string {

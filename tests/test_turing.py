@@ -6,6 +6,7 @@ and isolate themselves with a unique graph name each.
 from __future__ import annotations
 
 import asyncio
+import os
 import shutil
 import tempfile
 import uuid
@@ -23,14 +24,22 @@ _TMP: list[str] = []
 
 @pytest.fixture(scope="module")
 def data_dir():
-    existing = T.open_embedded_dir()
+    # Only one embedded engine per process and it can never be closed: reuse an open one, else open it in a
+    # temp dir that is NOT deleted at module teardown (other modules, e.g. test_genebank_research, reuse it).
+    existing = T.open_embedded_dir() or os.environ.get("TURINGDB_DIR")  # conftest: session dir, removed at exit
     if existing:
         yield existing
         return
     d = tempfile.mkdtemp(prefix="darwin_tdb_test_")
     _TMP.append(d)
     yield d
-    shutil.rmtree(d, ignore_errors=True)
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _cleanup_tmp():
+    yield
+    for d in _TMP:
+        shutil.rmtree(d, ignore_errors=True)
 
 
 def new_bank(data_dir: str) -> TuringGeneBank:
@@ -259,3 +268,15 @@ def test_strict_mode_raises_and_default_degrades(data_dir):
     with pytest.raises(Exception):
         run_(strict.query("custom", "MATCH (a:Ad RETURN broken"))
     assert run_(strict.priors("UK")) == {}  # empty graph is not an error
+
+
+def test_research_named_queries_on_graph_without_research(populated):
+    """v2 named queries exist and are harmless on a graph that has no research (legacy runs)."""
+    bank, *_ = populated
+    for name in ("winning_insights", "insights_by_island"):
+        r = run_(bank.query(name))
+        assert "error" not in r and r["rows"] == [] and "Finding" in r["cypher"] and r["ms"] >= 0
+        assert r["title"]
+    assert run_(bank.prior_insights("UK")) == []
+    assert "Prior insights" not in run_(bank.export_seed_material(Brief(), "UK"))
+    assert {"Idea", "Finding", "Source", "Competitor", "IslandProfile"} <= set(bank.stats())

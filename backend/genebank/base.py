@@ -14,13 +14,43 @@ from backend.models import Ad, Brief, Event, Reaction, Run
 # priors format: {gene_key: [{"value": str, "win_rate": float, "n": int}, ...]} sorted by win_rate desc
 Priors = dict[str, list[dict[str, Any]]]
 
+# prior_insights format: [{"text", "category", "island", "provider", "fid", "wins", "total", "win_rate"}]
+# sorted by win_rate desc, wins desc. win = an ad INSPIRED_BY the finding survived selection or became a
+# finalist; loss = it was killed by a predator, culled or vetoed. Undecided ads are not counted.
+Insights = list[dict[str, Any]]
+
+# Research queries shared by both banks (the memory bank shows the same Cypher as pseudo-cypher).
+PRIOR_INSIGHTS_CYPHER = (
+    "MATCH (a:Ad)-[:INSPIRED_BY]->(f:Finding) WHERE a.island = $island AND a.fate IN $decided "
+    "RETURN f.fid AS fid, f.text AS text, f.category AS category, f.island AS island, f.provider AS provider, "
+    "count(a) AS total, sum(CASE WHEN a.fate IN $wins THEN 1 ELSE 0 END) AS wins"
+)
+WINNING_INSIGHTS_CYPHER = (
+    "MATCH (a:Ad)-[:INSPIRED_BY]->(f:Finding) "
+    "WHERE a.fate IN ['survived', 'finalist', 'killed_predator', 'culled', 'vetoed'] "
+    "WITH a.island AS island, f.text AS insight, f.category AS category, f.provider AS provider, "
+    "count(a) AS total, sum(CASE WHEN a.fate IN ['survived', 'finalist'] THEN 1 ELSE 0 END) AS wins, "
+    "count(DISTINCT a.run_id) AS runs "
+    "WHERE wins > 0 "
+    "RETURN island, insight, category, provider, wins, total, 1.0 * wins / total AS win_rate, runs "
+    "ORDER BY win_rate DESC, wins DESC LIMIT 30"
+)
+INSIGHTS_BY_ISLAND_CYPHER = (
+    "MATCH (f:Finding)-[:ABOUT]->(i:Island) "
+    "OPTIONAL MATCH (a:Ad)-[:INSPIRED_BY]->(f) "
+    "RETURN i.name AS island, f.category AS category, f.text AS finding, f.provider AS provider, "
+    "f.sourced AS sourced, f.dropped AS dropped, count(a) AS ads "
+    "ORDER BY island, ads DESC LIMIT 200"
+)
+
 
 class GeneBank(Protocol):
     name: str  # "turingdb" | "memory"
 
     async def record_event(self, ev: Event) -> None:
-        """Mirror relevant events (ad_born, ad_scored, ad_killed, ad_culled, predator_verdict,
-        finals_imported, human_*) into the bank. Must never raise into the evolution loop."""
+        """Mirror relevant events (ad_born incl. inspired_by, ad_scored, ad_killed, ad_culled, predator_verdict,
+        finals_imported, research_*, brief_derived, human_* incl. human_drop_finding / human_approve_research)
+        into the bank. Must never raise into the evolution loop."""
         ...
 
     async def commit_generation(self, run: Run, generation: int, island: str) -> str:
@@ -49,5 +79,15 @@ class GeneBank(Protocol):
         ...
 
     async def export_seed_material(self, brief: Brief, island: str) -> str:
-        """Text bundle (brief, audience notes, reviews, competitor ads, winning genes) for MiroFish seeding."""
+        """Text bundle (brief, audience notes, research findings/competitors/profile of the latest run that
+        explored brief.idea, prior insights, reviews, competitor ads, winning genes) for seeding."""
+        ...
+
+    async def commit_research(self, run: Run) -> str:
+        """Write run.research (plus research_* events already recorded) as ONE commit: Idea, Source,
+        Finding, Competitor, IslandProfile nodes and their edges. Returns a commit id (or pseudo id)."""
+        ...
+
+    async def prior_insights(self, island: str, limit: int = 8) -> Insights:
+        """Research findings whose inspired ads won vs died on this island, across ALL runs (see Insights)."""
         ...
