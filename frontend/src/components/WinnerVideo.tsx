@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { api } from '../api'
 import { useRun } from '../state/context'
-import type { Ad, Asset } from '../types'
+import type { Ad, Asset, VideoScript, VoiceChoice } from '../types'
+import type { RunState } from '../state/reducer'
 import { fmtUsd } from '../theme'
 import { useAction } from './useAction'
 
@@ -12,6 +14,21 @@ export function adVideo(ad: Ad | undefined): Asset | undefined {
   if (!ad) return undefined
   const vids = ad.assets.filter((a) => a.kind === 'video')
   return [...vids].reverse().find((a) => a.url.endsWith('_ad20.mp4')) ?? vids[vids.length - 1]
+}
+
+/** The script a video was built from (<ad>_<scr_id>_ad20.mp4), with its matched voice. */
+export function videoScript(state: RunState, ad: Ad, a: Asset): { script: VideoScript; voice?: VoiceChoice } | undefined {
+  const m = /_(scr_[0-9a-z]+)_ad20\.mp4$/i.exec(a.url)
+  const x = m ? state.scripts[ad.id] : undefined
+  const script = x?.scripts.find((s) => s.id === m?.[1])
+  return script ? { script, voice: x?.voice[script.id] } : undefined
+}
+
+export const voiceShort = (v?: VoiceChoice) => (v?.name ?? '').split(' - ')[0].trim()
+
+/** The ad's video built from one script (undefined if none yet). */
+export function scriptVideo(ad: Ad | undefined, scriptId: string): Asset | undefined {
+  return ad ? [...ad.assets].reverse().find((a) => a.kind === 'video' && a.url.endsWith(`_${scriptId}_ad20.mp4`)) : undefined
 }
 
 export function posterFor(a: Asset): string | undefined {
@@ -56,7 +73,8 @@ export function VideoPlayer({ asset, autoPlay = false, compact = false }: { asse
 export function HonestyLabel({ asset }: { asset: Asset }) {
   return (
     <div className="tiny faint ad-video-label">
-      <span className="sim-tag">AI</span> AI-generated with fal · storyboard by Claude · {asset.model}
+      <span className="sim-tag">AI</span>{' '}
+      {/_scr_[0-9a-z]+_ad20\.mp4$/i.test(asset.url) ? 'AI-generated with fal · script by Claude, chosen by crowd + Jev' : 'AI-generated with fal · storyboard by Claude'} · {asset.model}
       {asset.cost_usd > 0 ? ` · ${fmtUsd(asset.cost_usd)}` : ''}
     </div>
   )
@@ -64,9 +82,10 @@ export function HonestyLabel({ asset }: { asset: Asset }) {
 
 /** Winner screen block: the 20 s ad, its render progress, or a button to make it. */
 export function WinnerVideo({ ad, provisional }: { ad: Ad; provisional: boolean }) {
-  const { state, runId, mode } = useRun()
+  const { state, runId, mode, basePath } = useRun()
   const act = useAction()
   const video = adVideo(ad)
+  const from = video ? videoScript(state, ad, video) : undefined
   const [requested, setRequested] = useState(false)
   const lines = state.logs.filter((l) => l.message.startsWith(PREFIX))
   const last = lines[lines.length - 1]
@@ -82,8 +101,19 @@ export function WinnerVideo({ ad, provisional }: { ad: Ad; provisional: boolean 
       <section className="winner-video">
         <div className="row wrap" style={{ alignItems: 'baseline', gap: '0.8rem' }}>
           <h3>The 20-second ad</h3>
-          <span className="tiny muted">built from the winning genome · 3 shots · voice-over · end card</span>
+          <span className="tiny muted">
+            {from ? `${from.script.scenes.length} scenes · voice-over · end card` : 'built from the winning genome · 3 shots · voice-over · end card'}
+          </span>
         </div>
+        {from && (
+          <div className="small">
+            From script:{' '}
+            <Link to={`${basePath}/scripts`} lang={from.script.voiceover.language}>
+              {from.script.title}
+            </Link>
+            {from.voice?.name ? ` · voice: ${voiceShort(from.voice)}` : ''}
+          </div>
+        )}
         <VideoPlayer asset={video} autoPlay />
         <HonestyLabel asset={video} />
       </section>

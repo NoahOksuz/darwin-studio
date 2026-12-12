@@ -130,6 +130,7 @@ class WinnerVideoBody(BaseModel):
     ad_id: Optional[str] = None      # default: the run's winner
     force: bool = False              # re-render even if a cached video exists (spends again)
     confirm_over_budget: bool = False
+    use_script: bool = True          # build it from the ad's selected script (§13); false = the old storyboard path
 
 
 class WinnerScriptsBody(BaseModel):   # CONTRACT §13
@@ -425,25 +426,34 @@ async def render(run_id: str, body: Optional[RenderBody] = None) -> Any:
 
 
 # --------------------------------------------------------------------------- winner 20 s video ad
-def _winner_video_info(m: Any, run: Any, ad_id: Optional[str]) -> dict:
-    from backend.render import video_ad
+def _winner_video_info(m: Any, run: Any, ad_id: Optional[str], use_script: bool = True) -> dict:
+    from backend.render import script_ad, video_ad
     from backend.render.fal_render import fal_available
 
     aid = ad_id or m.winner_id(run.id)
     cached = None
-    if aid and aid in run.ads:
-        cached = video_ad.cached_asset(run.ads[aid], get_settings().runs_dir / run.id)
-    est = video_ad.estimate_winner_ad_cost()
+    sel = m.selected_script(run.id, aid) if (use_script and aid and aid in run.ads) else None
+    extra: dict = {"script_id": None}
+    if sel is not None:
+        script, voice, vo, by = sel
+        cached = script_ad.cached_script_asset(run.ads[aid], get_settings().runs_dir / run.id, script, voice, vo)
+        est = script_ad.estimate_script_ad_cost(len(script.scenes))
+        extra = {"script_id": script.id, "script_title": script.title, "selected_by": by,
+                 "voice_name": script_ad.voice_short_name(voice) if voice is not None else None}
+    else:
+        if aid and aid in run.ads:
+            cached = video_ad.cached_asset(run.ads[aid], get_settings().runs_dir / run.id)
+        est = video_ad.estimate_winner_ad_cost()
     return {"ad_id": aid, "cached": bool(cached), "url": cached.url if cached else None,
             "running": m.winner_video_running(run.id), "fal": fal_available(), "enabled": video_ad.winner_video_enabled(),
-            "estimated_usd": est["fal_usd"], "estimate": est, "doc_urls": video_ad.DOC_URLS}
+            "estimated_usd": est["fal_usd"], "estimate": est, "doc_urls": video_ad.DOC_URLS, **extra}
 
 
 @app.get("/api/runs/{run_id}/winner/video")
-async def winner_video_status(run_id: str, ad_id: Optional[str] = Query(None)) -> dict:
+async def winner_video_status(run_id: str, ad_id: Optional[str] = Query(None), use_script: bool = Query(True)) -> dict:
     m = mgr()
     run = await m.get(run_id)
-    return {"ok": True, **_winner_video_info(m, run, ad_id)}
+    return {"ok": True, **_winner_video_info(m, run, ad_id, use_script)}
 
 
 @app.post("/api/runs/{run_id}/winner/video")
@@ -452,7 +462,7 @@ async def winner_video(run_id: str, body: Optional[WinnerVideoBody] = None) -> A
     body = body or WinnerVideoBody()
     m = mgr()
     run = await m.get(run_id)
-    info = _winner_video_info(m, run, body.ad_id)
+    info = _winner_video_info(m, run, body.ad_id, body.use_script)
     aid = info["ad_id"]
     if not aid:
         raise runner_mod.ConflictError("no winner yet: finish the run first (or pass ad_id)")
@@ -461,15 +471,17 @@ async def winner_video(run_id: str, body: Optional[WinnerVideoBody] = None) -> A
     if info["running"]:
         return JSONResponse({"ok": False, "error": "a winner video is already rendering", "running": True}, status_code=409)
     if info["cached"] and not body.force:
-        m.start_winner_video(run_id, aid)  # records the cached asset if the ad lacks it; no spend
-        return {"ok": True, "cached": True, "estimated_usd": 0.0, "url": info["url"], "ad_id": aid}
+        m.start_winner_video(run_id, aid, use_script=body.use_script)  # records the cached asset if missing; no spend
+        return {"ok": True, "cached": True, "estimated_usd": 0.0, "url": info["url"], "ad_id": aid,
+                "script_id": info.get("script_id")}
     if not info["fal"]:
         raise runner_mod.ConflictError("fal is not configured (FAL_KEY missing): no video render")
     est = float(info["estimated_usd"])
     if est > RENDER_CONFIRM_USD and not body.confirm_over_budget:
         return JSONResponse({"ok": False, "needs_confirmation": True, "estimated_usd": est}, status_code=409)
-    m.start_winner_video(run_id, aid, force=body.force)
-    return {"ok": True, "cached": False, "estimated_usd": est, "estimate": info["estimate"], "ad_id": aid}
+    m.start_winner_video(run_id, aid, force=body.force, use_script=body.use_script)
+    return {"ok": True, "cached": False, "estimated_usd": est, "estimate": info["estimate"], "ad_id": aid,
+            "script_id": info.get("script_id")}
 
 
 # --------------------------------------------------------------------------- winner video scripts + voice (§13)

@@ -11,6 +11,7 @@ import { dot2 } from '../components/dna'
 import { SourceBadge } from '../components/bits'
 import { ENSEMBLE_LABEL, jevW, weightCaption } from '../components/jev'
 import { useAction } from '../components/useAction'
+import { HonestyLabel, VideoPlayer, scriptVideo } from '../components/WinnerVideo'
 import './scripts.css'
 
 const HONEST = 'Scripts by Claude · scored by simulated twins + Jev (AI) · voice by ElevenLabs'
@@ -511,6 +512,8 @@ function ScriptDetail({ s, x, adId, canAct }: { s: VideoScript; x: AdScripts; ad
         ) : null}
       </section>
 
+      {chosen && <ScriptVideo s={s} adId={adId} canAct={canAct} />}
+
       <div className="scr-use">
         {chosen ? (
           <span className="small muted">
@@ -551,5 +554,65 @@ function ScriptDetail({ s, x, adId, canAct }: { s: VideoScript; x: AdScripts; ad
         {act.error && <span className="tiny scr-err">{act.error}</span>}
       </div>
     </aside>
+  )
+}
+
+/** The selected script's 20 s video: a mini player if it exists, else (live only) a button to make it. */
+function ScriptVideo({ s, adId, canAct }: { s: VideoScript; adId: string; canAct: boolean }) {
+  const { state, runId } = useRun()
+  const act = useAction()
+  const [requested, setRequested] = useState(false)
+  const video = scriptVideo(state.ads[adId], s.id)
+  const lines = state.logs.filter((l) => l.message.startsWith('Winner video:') && l.winner_video?.script_id === s.id)
+  const last = lines[lines.length - 1]
+  const step = last?.winner_video?.step
+  const rendering = !video && (requested || (!!last && step !== 'failed' && step !== 'done'))
+  useEffect(() => {
+    if (video || step === 'failed') setRequested(false)
+  }, [video, step])
+  if (!video && !canAct && !last) return null
+  return (
+    <section>
+      <div className="scr-sec-h">
+        <h4>The 20 s video</h4>
+        <span className="mono-meta">{s.scenes.length} scenes · this script's voice-over</span>
+      </div>
+      {video ? (
+        <>
+          <VideoPlayer asset={video} compact />
+          <HonestyLabel asset={video} />
+        </>
+      ) : rendering ? (
+        <div className="small muted">Rendering with fal… {last ? last.message.slice('Winner video:'.length).trim() : 'starting…'}</div>
+      ) : (
+        <div className="row wrap" style={{ gap: '0.5rem', alignItems: 'center' }}>
+          <button
+            className="primary"
+            disabled={!canAct || act.busy}
+            onClick={() =>
+              act.run(async () => {
+                const go = async (confirm?: boolean) => {
+                  const r = await api.winnerVideo(runId, { ad_id: adId, use_script: true, confirm_over_budget: confirm })
+                  setRequested(!r.cached)
+                  return r
+                }
+                try {
+                  return await go()
+                } catch (e) {
+                  const body = (e as { body?: { needs_confirmation?: boolean; estimated_usd?: number } }).body
+                  if (body?.needs_confirmation && window.confirm(`Estimated ${fmtUsd(body.estimated_usd ?? 0)} — over budget. Render anyway?`))
+                    return await go(true)
+                  throw e
+                }
+              }, 'video requested')
+            }
+          >
+            Make the 20 s video from this script
+          </button>
+          {step === 'failed' && last && <span className="tiny scr-err">{last.message.slice('Winner video:'.length).trim()}</span>}
+          {act.error && <span className="tiny scr-err">{act.error}</span>}
+        </div>
+      )}
+    </section>
   )
 }

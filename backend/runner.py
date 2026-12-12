@@ -778,15 +778,27 @@ class RunManager:
         t = self._video_tasks.get(run_id)
         return t is not None and not t.done()
 
-    def start_winner_video(self, run_id: str, ad_id: str, force: bool = False) -> bool:
-        """Launch the 20 s ad render in the background (False if one is already running for this run)."""
+    def start_winner_video(self, run_id: str, ad_id: str, force: bool = False, use_script: bool = True) -> bool:
+        """Launch the 20 s ad render in the background (False if one is already running for this run).
+        use_script: build it from the ad's SELECTED script (CONTRACT §13) when there is one."""
         if self.winner_video_running(run_id):
             return False
-        self._video_tasks[run_id] = asyncio.create_task(self._winner_video(run_id, ad_id, force),
+        self._video_tasks[run_id] = asyncio.create_task(self._winner_video(run_id, ad_id, force, use_script),
                                                         name=f"winner-video-{run_id}")
         return True
 
-    async def _winner_video(self, run_id: str, ad_id: str, force: bool = False) -> Optional[Any]:
+    def selected_script(self, run_id: str, ad_id: str) -> Optional[tuple[Any, Any, Any, Optional[str]]]:
+        """(VideoScript, VoiceChoice|None, voice-over Asset|None, selected_by) of the ad's selected script, or None."""
+        run = self._ensure(run_id)
+        entry = (getattr(run, "scripts", None) or {}).get(ad_id)
+        if entry is None or not entry.selected:
+            return None
+        script = next((s for s in entry.scripts if s.id == entry.selected), None)
+        if script is None:
+            return None
+        return script, entry.voice.get(script.id), entry.voiceovers.get(script.id), entry.selected_by
+
+    async def _winner_video(self, run_id: str, ad_id: str, force: bool = False, use_script: bool = True) -> Optional[Any]:
         from backend.render.video_ad import render_winner_ad
 
         run = self._ensure(run_id)
@@ -796,8 +808,12 @@ class RunManager:
         async def emit(t: str, data: dict) -> Any:
             return await self._emit(run_id, t, data)
 
+        sel = self.selected_script(run_id, ad_id) if use_script else None
+        kw: dict = {}
+        if sel is not None:
+            kw = {"script": sel[0], "voice": sel[1], "voiceover": sel[2], "selected_by": sel[3]}
         try:
-            asset = await render_winner_ad(ad, run.brief, run_dir, self.llm, emit=emit, force=force)
+            asset = await render_winner_ad(ad, run.brief, run_dir, self.llm, emit=emit, force=force, **kw)
         except Exception as e:
             log.warning("winner video failed for %s: %s", run_id, e)
             await self._emit(run_id, "log", {"level": "warn", "winner_video": {"step": "failed"},
@@ -807,7 +823,10 @@ class RunManager:
         prev = [a for a in ad.assets if a.kind == "video" and a.url == asset.url]
         if prev and not force:
             return asset
-        await self._emit(run_id, "asset_rendered", {"ad_id": ad_id, "asset": asset.model_dump(mode="json")})
+        ev = {"ad_id": ad_id, "asset": asset.model_dump(mode="json")}
+        if sel is not None:
+            ev["script_id"] = sel[0].id
+        await self._emit(run_id, "asset_rendered", ev)
         if asset.cost_usd > 0:
             total = round(run.cost_usd_total + asset.cost_usd, 6)
             await self._emit(run_id, "cost_update", {"delta_usd": asset.cost_usd, "total_usd": total,

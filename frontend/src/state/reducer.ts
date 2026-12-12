@@ -112,7 +112,7 @@ export interface LogLine {
   island?: string
   generation?: number
   /** winner 20 s video ad progress (backend/render/video_ad.py) */
-  winner_video?: { step?: string; done?: number; total?: number }
+  winner_video?: { step?: string; done?: number; total?: number; script_id?: string }
   /** CONTRACT §13: winner video scripts progress (generation / scoring / voice) */
   scripts?: { step?: string; done?: number; total?: number }
 }

@@ -587,7 +587,8 @@ async def _normalize_shot(src: Path, out: Path, work: Path, idx: int, line: str,
 
 
 async def _end_card(out: Path, work: Path, headline: str, cta: str, product: str,
-                    disclosure: str = "AI-generated video · fal · storyboard by Claude") -> None:
+                    disclosure: str = "AI-generated video · fal · storyboard by Claude", subtitle: str = "",
+                    duration: float = END_CARD_S) -> None:
     f = fonts(headline + cta + product)
     filters = []
     pf = work / "end_product.txt"
@@ -604,17 +605,24 @@ async def _end_card(out: Path, work: Path, headline: str, cta: str, product: str
         tf.write_text(ln, encoding="utf-8")
         filters.append(_drawtext(tf, f["serif"], size, INK, "(w-text_w)/2", str(top + j * lh), _fade_alpha(0.35, 99),
                                  shadow=False))
+    cta_y = top + len(hl) * lh + 70
+    if subtitle:  # e.g. the Japanese script title, in a CJK font
+        sf = work / "end_subtitle.txt"
+        sf.write_text(subtitle, encoding="utf-8")
+        fs = fonts(subtitle)
+        filters.append(_drawtext(sf, fs["serif"] or fs["sans"] or f["serif"], 50, "4A4560", "(w-text_w)/2",
+                                 str(top + len(hl) * lh + 14), _fade_alpha(0.5, 99), shadow=False))
+        cta_y += 70
     cf = work / "end_cta.txt"
     cf.write_text(cta, encoding="utf-8")
-    cta_y = top + len(hl) * lh + 70
     filters.append(_drawtext(cf, f["sans_bold"] or f["serif"], 40, CREAM, "(w-text_w)/2", str(cta_y),
                              _fade_alpha(0.7, 99), box=f"0x{VIOLET}", border=26))
     df = work / "end_disclosure.txt"
     df.write_text(disclosure, encoding="utf-8")
     filters.append(_drawtext(df, f["sans"] or f["serif"], 22, "8A8698", "(w-text_w)/2", str(H - 70), "1", shadow=False))
     await _ffmpeg([FFMPEG, "-y", "-loglevel", "error", "-f", "lavfi", "-i",
-                   f"color=c=0x{CREAM}:s={W}x{H}:r={FPS}:d={END_CARD_S}",
-                   "-vf", ",".join(filters + ["format=yuv420p"]), "-t", f"{END_CARD_S}",
+                   f"color=c=0x{CREAM}:s={W}x{H}:r={FPS}:d={duration}",
+                   "-vf", ",".join(filters + ["format=yuv420p"]), "-t", f"{duration}",
                    "-c:v", "libx264", "-preset", "veryfast", "-crf", "16", str(out)])
 
 
@@ -681,11 +689,23 @@ _locks: dict[str, asyncio.Lock] = {}
 
 
 async def render_winner_ad(ad: Ad, brief: Brief, run_dir: Path, llm: Any = None, *, emit: Optional[Emit] = None,
-                           force: bool = False) -> Asset:
+                           force: bool = False, script: Any = None, voice: Any = None, voiceover: Optional[Asset] = None,
+                           selected_by: Optional[str] = None) -> Asset:
     """Render (or return the cached) 20 s ad for `ad`. Emits only `log` progress lines through `emit`
     (prefix "Winner video:"); the caller records asset_rendered / cost_update. Raises RuntimeError when fal or
-    ffmpeg is unavailable, FalBudgetExceeded when the estimate does not fit FAL_BUDGET_USD."""
+    ffmpeg is unavailable, FalBudgetExceeded when the estimate does not fit FAL_BUDGET_USD.
+
+    With `script` (the ad's SELECTED VideoScript, CONTRACT §13) the video is built from that script instead of
+    the storyboard: one shot per scene at the script's timings, its on-screen text, its rendered ElevenLabs
+    voice-over (`voiceover`, else rendered here with `voice`), music from its music_mood. See script_ad.py."""
     run_dir = Path(run_dir)
+    if script is not None:
+        from backend.render import script_ad
+
+        lock = _locks.setdefault(f"{run_dir}|{ad.id}|{script.id}|ad20", asyncio.Lock())
+        async with lock:
+            return await script_ad.render_script_ad(ad, brief, run_dir, script, voice, voiceover, emit=emit,
+                                                    force=force, selected_by=selected_by)
     lock = _locks.setdefault(f"{run_dir}|{ad.id}|ad20", asyncio.Lock())
     async with lock:
         return await _render_locked(ad, brief, run_dir, llm, emit, force)
