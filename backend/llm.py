@@ -111,9 +111,17 @@ PERSONAS_SCHEMA = strict_schema({
 CROWD_SCHEMA = strict_schema({
     "type": "object",
     "properties": {"reactions": {"type": "array", "items": {"type": "object", "properties": {
-        "persona": _STR, "appeal": {"type": "number"}, "believability": {"type": "number"},
+        "twin_id": _STR, "persona": _STR, "appeal": {"type": "number"}, "believability": {"type": "number"},
         "clarity": {"type": "number"}, "brand_fit": {"type": "number"}, "intent": {"type": "number"},
-        "reason": _STR}}}},
+        "would": {"type": "string", "enum": ["buy", "share", "ignore"]}, "reason": _STR}}}},
+})
+# Persistent crowd twins (backend/crowd.py, CONTRACT §10)
+TWINS_SCHEMA = strict_schema({
+    "type": "object",
+    "properties": {"twins": {"type": "array", "items": {"type": "object", "properties": {
+        "name": _STR, "age": {"type": "integer"}, "occupation": _STR, "segment": _STR,
+        "interests": {"type": "array", "items": _STR}, "values": _STR,
+        "finding_ids": {"type": "array", "items": _STR}}}}},
 })
 AUTOPSY_SCHEMA = strict_schema({"type": "object", "properties": {"cause_of_death": _STR}})
 
@@ -215,7 +223,7 @@ class AnthropicLLM(LLM):
                 async with self.sem:
                     resp = await self.client.messages.create(
                         model=model,
-                        max_tokens=8000 if task in ("crowd", "seed", "personas", "research_plan", "research_extract",
+                        max_tokens=8000 if task in ("crowd", "seed", "personas", "twins", "research_plan", "research_extract",
                                                           "research_synthesis", "lessons") else 3000,
                         system=system,
                         messages=[{"role": "user", "content": user}],
@@ -807,6 +815,36 @@ class MockLLM(LLM):
             })
         return {"personas": out}
 
+    # -- persistent crowd twins (backend/crowd.py) -------------------------------------
+    def _t_twins(self, ctx: dict) -> dict:
+        """Same base panel as _t_personas (so a fresh gene bank yields the familiar panel), decorated with a
+        researched segment, interests (hidden island taste words), values and the findings it came from."""
+        island, n = ctx.get("island", "UK"), int(ctx.get("n", 20))
+        if n <= 0:
+            return {"twins": []}
+        avoid = {str(x).lower() for x in ctx.get("avoid_names") or []}
+        base = self._t_personas({"island": island, "n": n + len(avoid), "run_id": ctx.get("run_id")})["personas"]
+        fresh = [p for p in base if str(p["name"]).lower() not in avoid] or base
+        r = _rng("twins", ctx.get("run_id"), island)
+        segs = [str(x) for x in ((ctx.get("profile") or {}).get("persona_hints") or []) if str(x).strip()]
+        if not segs:
+            segs = generic_persona_hints(island, str((ctx.get("brief") or {}).get("idea") or ""))
+        finds = [f for f in ctx.get("findings") or [] if f.get("id")]
+        vals = ["honesty", "craft", "community", "convenience", "ambition", "calm", "tradition", "value for money",
+                "sustainability", "fun"]
+        out = []
+        for i, p in enumerate(fresh[:n]):
+            picks = r.sample(finds, min(len(finds), 1 + r.randrange(2))) if finds else []
+            interests = [t.strip() for t in str(p.get("tastes", "")).split(",") if t.strip()]
+            for f in picks[:1]:
+                kw = finding_keyword(str(f.get("text", "")))
+                if kw and kw.lower() not in [x.lower() for x in interests]:
+                    interests.append(kw)
+            out.append({"name": p["name"], "age": p["age"], "occupation": p["occupation"],
+                        "segment": segs[i % len(segs)][:120], "interests": interests[:4],
+                        "values": r.choice(vals), "finding_ids": [str(f["id"]) for f in picks]})
+        return {"twins": out}
+
     # -- crowd panel ---------------------------------------------------------------
     def _t_crowd(self, ctx: dict) -> dict:
         ad, island = ctx.get("ad", {}), ctx.get("island", "UK")
@@ -836,8 +874,10 @@ class MockLLM(LLM):
             pool = liked if band != "neg" else (disliked or liked)
             kw = r.choice(pool) if pool else (genome.get("hook", "the hook")[:24])
             reason = r.choice(qb[band]).format(kw=kw)
-            out.append({"persona": p.get("name", f"persona {i}"), "appeal": appeal, "believability": believ,
-                        "clarity": clarity, "brand_fit": fit, "intent": intent, "reason": reason})
+            would = "buy" if intent >= 4 else ("share" if appeal >= 4 or fp >= 0.5 else "ignore")
+            out.append({"twin_id": str(p.get("twin_id") or ""), "persona": p.get("name", f"persona {i}"),
+                        "appeal": appeal, "believability": believ, "clarity": clarity, "brand_fit": fit,
+                        "intent": intent, "would": would, "reason": reason})
         return {"reactions": out}
 
     # -- cross-idea lessons (backend/lessons.py) -------------------------------------

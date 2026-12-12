@@ -29,6 +29,7 @@ from typing import Any, Optional
 
 from backend.config import get_settings
 from backend.eventlog import EventLog
+from backend.crowd import assemble_crowd
 from backend.judges.local_crowd import LocalCrowd
 from backend.lessons import learn, load_prior
 from backend.llm import LLM
@@ -656,7 +657,7 @@ class Evolution:
             if reactions:
                 note = (note + "; " if note else "") + f"{len(missing)} ads scored by local panel"
             reactions += await self.local_crowd.evaluate(missing, island, self.run.brief, self._feed,
-                                                         profile=self._profile(island))
+                                                         profile=self._profile(island), on_twin=self._twin_reacted)
         for r in reactions:
             if r.ad_id not in self.run.ads:
                 continue
@@ -668,7 +669,36 @@ class Evolution:
                                          "judge_kind": judge_kind, "duration_s": round(time.time() - t0, 2),
                                          "fallback_used": fallback, "note": note})
 
+    async def _twin_reacted(self, ad_id: str, twin_id: str, island: str, score: float, would: str,
+                            metrics: dict, quote: str) -> None:
+        await self.emit("twin_reacted", {"ad_id": ad_id, "twin_id": twin_id, "island": island, "score": score,
+                                         "would": would, "metrics": metrics, "quote": quote})
+
+    async def _ensure_crowd(self, island: str) -> None:
+        """Persistent crowd (CONTRACT §10): assembled once per island before gen 0 is judged (crowd_assembled),
+        then reused by every generation. A restarted/forked run rebuilds it from run.twins (no new event)."""
+        mine = [t for t in self.run.twins.values() if t.island == island]
+        if not mine:
+            try:
+                twins, reused, new = await assemble_crowd(
+                    run_id=self.run.id, idea=self.run.brief.idea, island=island, brief=self.run.brief, llm=self.llm,
+                    genebank=self.genebank, profile=self._profile(island), findings=self._findings(island),
+                    exclude=set(self.run.twins))
+            except asyncio.CancelledError:
+                raise
+            except Exception as e:  # never fatal: the panel falls back to per-run personas
+                log.warning("crowd assembly failed for %s: %s", island, e)
+                return
+            if not twins:
+                return
+            await self.emit("crowd_assembled", {"island": island, "twins": [t.model_dump(mode="json") for t in twins],
+                                                "reused": reused, "new": new})
+            mine = [t for t in self.run.twins.values() if t.island == island] or twins
+        if self.local_crowd.twins.get(island) is None:
+            self.local_crowd.set_crowd(island, mine)
+
     async def judge(self, g: int) -> None:
+        await asyncio.gather(*[self._ensure_crowd(i) for i in self.run.brief.islands])
         await asyncio.gather(*[self._judge_island(g, i) for i in self.run.brief.islands])
         await self.flush_cost("crowd panel")
 

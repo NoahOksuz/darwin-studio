@@ -8,6 +8,9 @@ The reducer MUTATES `run` in place and returns it (cheap; the live backend keeps
 | run_started           | copy every field of data.run (a Run without ads) into run; ads kept; status=running |
 | prior_lessons_loaded  | run.prior_lessons = data.lessons (Lessons from OTHER runs; cross_idea_stats display only) |
 | lessons_learned       | run.lessons = data.lessons (distilled from THIS run; data.commit display only)      |
+| crowd_assembled       | run.twins[t.id] = t for each Twin in data.twins (the island's persistent crowd;     |
+|                       |   reused/new are display only)                                                     |
+| twin_reacted          | no-op (per-twin reaction; the aggregated Reaction arrives with ad_scored)          |
 | run_forked            | parent_run_id=data.parent_run_id; forked_from_generation=data.from_generation      |
 | research_started      | run.research = ResearchDossier(idea=data.idea, provider=data.provider) (fresh: a    |
 |                       |   restarted research phase replaces the old dossier); run.status="researching"     |
@@ -59,7 +62,7 @@ import logging
 from typing import Iterable, Optional
 
 from backend.models import (Ad, AdStatus, Asset, BreederSettings, Brief, Competitor, Event, Finals, Finding,
-                            Generation, IslandProfile, Lesson, ResearchDossier, Run, Source)
+                            Generation, IslandProfile, Lesson, ResearchDossier, Run, Source, Twin)
 
 log = logging.getLogger("darwin.state")
 
@@ -116,6 +119,12 @@ def _apply(run: Run, ev: Event) -> None:
         run.prior_lessons = [Lesson.model_validate(x) for x in (d.get("lessons") or [])]
     elif t == "lessons_learned":
         run.lessons = [Lesson.model_validate(x) for x in (d.get("lessons") or [])]
+    elif t == "crowd_assembled":
+        for x in d.get("twins") or []:
+            tw = Twin.model_validate(x)
+            run.twins[tw.id] = tw
+    elif t == "twin_reacted":
+        pass
     elif t == "run_forked":
         run.parent_run_id = d.get("parent_run_id")
         run.forked_from_generation = d.get("from_generation")

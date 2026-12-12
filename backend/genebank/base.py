@@ -12,7 +12,7 @@ import re
 import time
 from typing import Any, Iterable, Optional, Protocol
 
-from backend.models import Ad, Brief, Event, Lesson, Reaction, Run
+from backend.models import Ad, Brief, Event, Lesson, Reaction, Run, Twin
 
 # priors format: {gene_key: [{"value": str, "win_rate": float, "n": int}, ...]} sorted by win_rate desc
 Priors = dict[str, list[dict[str, Any]]]
@@ -52,7 +52,7 @@ INSIGHTS_BY_ISLAND_CYPHER = (
 
 TRANSFER_KEYS = ["emotion", "format", "audience_lens"]  # gene keys whose values transfer across ideas
 GRAPH_NODE_TYPES = ["Idea", "Run", "Lesson", "Finding", "Source", "Competitor", "Ad", "Gene", "Island",
-                    "IslandProfile"]
+                    "IslandProfile", "Twin"]
 
 PRIOR_LESSONS_CYPHER = (
     "MATCH (l:Lesson) WHERE l.run_id <> $exclude "
@@ -83,6 +83,24 @@ CROSS_IDEA_GENES_CYPHER = (
     "RETURN island, key, value, wins, n, 1.0 * wins / n AS win_rate, runs, ideas "
     "ORDER BY win_rate DESC, n DESC LIMIT 60"
 )
+
+# v4 persistent crowd twins (CONTRACT §10)
+TWIN_MEMORY_CYPHER = (
+    "MATCH (t:Twin)-[e:REACTED_TO]->(a:Ad) WITH t, count(DISTINCT e.run_id) AS runs WHERE runs >= 2 "
+    "MATCH (t)-[e2:REACTED_TO]->(a2:Ad) "
+    "RETURN t.tid AS twin_id, t.name AS name, t.island AS island, t.segment AS segment, t.runs_seen AS runs_seen, "
+    "runs, a2.idea AS idea, avg(e2.score) AS avg_score, count(e2) AS reactions, "
+    "sum(CASE WHEN e2.would = 'buy' THEN 1 ELSE 0 END) AS would_buy "
+    "ORDER BY runs DESC, twin_id, idea LIMIT 200"
+)
+TWINS_CYPHER = (
+    "MATCH (t:Twin) WHERE t.island = $island OPTIONAL MATCH (t)-[:DERIVED_FROM]->(f:Finding) "
+    "RETURN t.tid AS id, t.island AS island, t.name AS name, t.age_band AS age_band, t.occupation AS occupation, "
+    "t.segment AS segment, t.interests AS interests, t.values AS values, t.created_run_id AS created_run_id, "
+    "t.idea_first_seen AS idea_first_seen, t.runs_seen AS runs_seen, t.last_seen AS last_seen, "
+    "t.provenance AS provenance, collect(f.fid) AS finding_ids"
+)
+REACTED_EDGES_PER_TWIN = 3  # graph view: at most this many REACTED_TO edges per twin (highest scores first)
 
 _WS_RE = re.compile(r"\s+")
 _TOK_RE = re.compile(r"[a-z0-9']+")
@@ -184,6 +202,62 @@ def cross_stats_from_rows(rows: Iterable[dict[str, Any]], limit: int = 8) -> dic
     return out
 
 
+def twin_from_row(r: dict[str, Any]) -> Optional[Twin]:
+    """Row (TuringDB columns / memory dict; interests may be a '; '-joined string) -> Twin, or None."""
+    tid = str(r.get("id") or r.get("tid") or "")
+    if not tid or not r.get("island"):
+        return None
+    ints = r.get("interests") or []
+    if isinstance(ints, str):
+        ints = [x.strip() for x in ints.split(";") if x.strip()]
+    try:
+        rs = int(r.get("runs_seen") or 0)
+    except (TypeError, ValueError):
+        rs = 0
+    try:
+        ls = float(r.get("last_seen") or 0.0)
+    except (TypeError, ValueError):
+        ls = 0.0
+    kw: dict[str, Any] = {}
+    if r.get("provenance"):
+        kw["provenance"] = str(r["provenance"])
+    return Twin(id=tid, island=str(r["island"]), name=str(r.get("name") or "twin"), age_band=str(r.get("age_band") or ""),
+                occupation=str(r.get("occupation") or ""), segment=str(r.get("segment") or ""),
+                interests=[str(x) for x in ints if x], values=str(r.get("values") or ""),
+                created_run_id=str(r.get("created_run_id") or ""), idea_first_seen=str(r.get("idea_first_seen") or ""),
+                finding_ids=[str(x) for x in (r.get("finding_ids") or []) if x], runs_seen=rs, last_seen=ls, **kw)
+
+
+def rank_twins(twins: Iterable[Twin], idea: str = "", context: str = "", limit: int = 60,
+               now: Optional[float] = None) -> list[Twin]:
+    """Shared by both banks. Relevance = keyword overlap between the twin (interests, segment, occupation,
+    values) and the idea + research context, plus recency (half weight after ~3 days) and a small bonus for
+    twins that already judged several runs. Deterministic (ties by id)."""
+    now = now or time.time()
+    want = _tokens(f"{idea} {context}")
+    scored: list[tuple[float, str, Twin]] = []
+    for t in twins:
+        toks = _tokens(" ".join([*t.interests, t.segment, t.occupation, t.values]))
+        overlap = len(toks & want) / math.sqrt(len(toks)) if toks and want else 0.0
+        age_h = max(0.0, (now - float(t.last_seen or 0.0)) / 3600.0) if t.last_seen else 1e6
+        s = overlap + 0.6 * math.exp(-age_h / 72.0) + 0.05 * min(int(t.runs_seen or 0), 5)
+        scored.append((s, t.id, t))
+    scored.sort(key=lambda x: (-x[0], x[1]))
+    return [t for _, _, t in scored[: max(0, int(limit))]]
+
+
+def pick_reacted(rows: Iterable[dict[str, Any]], per_twin: int = REACTED_EDGES_PER_TWIN) -> list[dict[str, Any]]:
+    """rows {twin, ad, score, would} -> at most `per_twin` rows per twin (highest score first)."""
+    by: dict[str, list[dict[str, Any]]] = {}
+    for r in rows:
+        by.setdefault(str(r.get("twin")), []).append(r)
+    out: list[dict[str, Any]] = []
+    for tid in sorted(by):
+        rs = sorted(by[tid], key=lambda r: (-float(r.get("score") or 0.0), str(r.get("ad"))))
+        out.extend(rs[:per_twin])
+    return out
+
+
 def _short(v: Any, n: int) -> str:
     s = _WS_RE.sub(" ", str(v or "")).strip()
     return s if len(s) <= n else s[: n - 1] + "…"
@@ -210,6 +284,10 @@ def graph_label(ntype: str, p: dict[str, Any]) -> str:
         return f"{p.get('island')} profile"
     if ntype == "Run":
         return str(p.get("id") or "")
+    if ntype == "Twin":
+        bits = ", ".join(x for x in (str(p.get("name") or "twin"), str(p.get("age_band") or "")) if x)
+        seg = _short(p.get("segment"), 30)
+        return _short(f"{bits} · {seg}" if seg else bits, 50)
     return _short(p.get("name") or p.get("id"), 40)
 
 
@@ -234,7 +312,10 @@ def graph_payload(nodes: dict[str, dict[str, Any]], edges: list[dict[str, str]],
         k = (e["source"], e["target"], e["type"])
         if e["source"] in ids and e["target"] in ids and k not in seen:
             seen.add(k)
-            es.append({"source": e["source"], "target": e["target"], "type": e["type"]})
+            row = {"source": e["source"], "target": e["target"], "type": e["type"]}
+            if e.get("props"):
+                row["props"] = e["props"]  # e.g. REACTED_TO {score, would, run_id}
+            es.append(row)
     counts: dict[str, int] = {}
     for n in nodes.values():
         counts[n["type"]] = counts.get(n["type"], 0) + 1
@@ -309,5 +390,12 @@ class GeneBank(Protocol):
         ...
 
     async def graph(self, scope: str = "all", run_id: Optional[str] = None, limit: int = 400) -> dict[str, Any]:
-        """{nodes: [{id, type, label, props}], edges: [{source, target, type}], cypher, ms, backend, counts}"""
+        """{nodes: [{id, type, label, props}], edges: [{source, target, type, props?}], cypher, ms, backend, counts}"""
+        ...
+
+    # ---- v4: persistent crowd twins (CONTRACT §10) ------------------------------------------------ #
+    async def twins(self, island: str, limit: int = 60, idea: str = "", context: str = "") -> list[Twin]:
+        """Stored twins of `island` (from every earlier run), best first per rank_twins (relevance to the
+        idea + research context, recency). Twins are written from crowd_assembled events (record_event) and
+        flushed with the generation commit; their reactions from twin_reacted events."""
         ...

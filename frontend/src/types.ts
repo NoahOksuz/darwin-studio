@@ -101,6 +101,68 @@ export interface ResearchDossier {
   approved: boolean
 }
 
+// ---- Cross-idea memory (CONTRACT §9 v3) ----
+
+/** A transferable lesson distilled from a finished run (simulated-crowd evidence, never real people). */
+export interface Lesson {
+  id: string
+  run_id: string
+  idea: string
+  island?: string | null
+  polarity: 'works' | 'fails'
+  text: string
+  gene_key?: string | null
+  gene_value?: string | null
+  wins: number
+  total: number
+  evidence_ad_ids: string[]
+  source: 'llm_distilled' | 'synthetic'
+}
+
+// ---- Persistent crowd twins (CONTRACT §10 v4) ----
+
+/** A simulated crowd member stored as a persistent graph node and reused across runs. NOT a real person. */
+export interface Twin {
+  id: string
+  island: string
+  name: string
+  age_band: string
+  occupation: string
+  segment: string
+  interests: string[]
+  values: string
+  created_run_id: string
+  idea_first_seen: string
+  finding_ids: string[]
+  runs_seen: number
+  last_seen?: number
+  provenance: string
+}
+
+export type TwinWould = 'buy' | 'share' | 'ignore'
+
+/** crowd_assembled payload */
+export interface CrowdAssembledData {
+  island: string
+  twins: Twin[]
+  reused: number
+  new: number
+}
+
+/** twin_reacted payload (one per twin x judged ad) */
+export interface TwinReactedData {
+  ad_id: string
+  twin_id: string
+  island: string
+  score: number
+  would: TwinWould
+  metrics: { appeal: number; believability: number; clarity: number; brand_fit: number; intent: number }
+  quote: string
+}
+
+/** cross_idea_stats from prior_lessons_loaded: {island: {gene_key: [{value, win_rate, n}]}} */
+export type CrossIdeaStats = Record<string, Record<string, { value: string; win_rate: number; n: number }[]>>
+
 export interface Brief {
   idea: string
   product: string
@@ -169,6 +231,8 @@ export interface Ad {
   origin: Origin
   mutated_genes: string[]
   inspired_by: string[]
+  /** Lesson ids from EARLIER runs (cross-idea memory, CONTRACT §9) */
+  lessons_used?: string[]
   genome: Genome
   headline: string
   script: string
@@ -238,6 +302,10 @@ export interface Run {
   ads: Record<string, Ad>
   finals: Finals
   research?: ResearchDossier | null
+  prior_lessons?: Lesson[]
+  lessons?: Lesson[]
+  /** CONTRACT §10: the run's persistent crowd (twin id -> Twin) */
+  twins?: Record<string, Twin>
   parent_run_id?: string | null
   forked_from_generation?: number | null
   cost_usd_total: number
@@ -246,6 +314,10 @@ export interface Run {
 
 export type EventType =
   | 'run_started'
+  | 'prior_lessons_loaded'
+  | 'lessons_learned'
+  | 'crowd_assembled'
+  | 'twin_reacted'
   | 'research_started'
   | 'research_query'
   | 'research_source'

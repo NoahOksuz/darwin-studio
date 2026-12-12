@@ -6,11 +6,14 @@ import type {
   Brief,
   Event,
   Finals,
+  CrossIdeaStats,
   Generation,
   GenerationStatus,
+  Lesson,
   Reaction,
   ResearchDossier,
   RunStatus,
+  Twin,
 } from '../types'
 import { DEFAULT_BRIEF, DEFAULT_SETTINGS, EMPTY_FINALS, emptyDossier } from '../types'
 
@@ -113,6 +116,10 @@ export interface RunState {
   ads: Record<string, Ad>
   finals: Finals
   research: ResearchDossier | null
+  /** CONTRACT §9: lessons from OTHER runs loaded before research/seeding */
+  prior_lessons: Lesson[]
+  /** CONTRACT §9: lessons distilled from THIS run (lessons_learned) */
+  lessons: Lesson[]
   parent_run_id: string | null
   forked_from_generation: number | null
   cost_usd_total: number
@@ -140,6 +147,15 @@ export interface RunState {
   finishStats: Record<string, number> | null
   logs: LogLine[]
   researchUi: ResearchExtras
+  crossIdeaStats: CrossIdeaStats
+  priorLessonsInfo: { ms: number; backend: string; seq: number } | null
+  lessonsCommit: string | null
+  /** CONTRACT §10: the run's persistent crowd (crowd_assembled), twin id -> Twin */
+  twins: Record<string, Twin>
+  /** per island: how the crowd was assembled (reused from the gene bank vs new) */
+  crowdInfo: Record<string, { reused: number; new: number; seq: number }>
+  /** per ad: twin_reacted counts ("11 would buy · 5 would share · 4 ignored") */
+  twinVotes: Record<string, { buy: number; share: number; ignore: number }>
 }
 
 export function initialState(runId = ''): RunState {
@@ -153,6 +169,8 @@ export function initialState(runId = ''): RunState {
     ads: {},
     finals: EMPTY_FINALS,
     research: null,
+    prior_lessons: [],
+    lessons: [],
     parent_run_id: null,
     forked_from_generation: null,
     cost_usd_total: 0,
@@ -179,7 +197,31 @@ export function initialState(runId = ''): RunState {
     finishStats: null,
     logs: [],
     researchUi: { queries: {}, queryOrder: [], arrivedSeq: {}, counts: null, note: null, done: false, startedSeq: -1, briefDerived: false },
+    crossIdeaStats: {},
+    priorLessonsInfo: null,
+    lessonsCommit: null,
+    twins: {},
+    crowdInfo: {},
+    twinVotes: {},
   }
+}
+
+function lessonList(x: unknown): Lesson[] {
+  if (!Array.isArray(x)) return []
+  const defaults: Omit<Lesson, 'id'> = {
+    run_id: '',
+    idea: '',
+    island: null,
+    polarity: 'works',
+    text: '',
+    wins: 0,
+    total: 0,
+    evidence_ad_ids: [],
+    source: 'llm_distilled',
+  }
+  return x
+    .filter((l): l is Lesson => !!l && typeof l === 'object' && typeof (l as Lesson).id === 'string')
+    .map((l) => ({ ...defaults, ...l }))
 }
 
 const FEED_CAP = 300
@@ -278,8 +320,42 @@ export function reduce(prev: RunState, ev: Event): RunState {
       if (run.research && typeof run.research === 'object') s.research = { ...emptyDossier(), ...run.research }
       if (Array.isArray(run.generations) && run.generations.length) s.generations = run.generations
       if (run.ads && typeof run.ads === 'object') s.ads = { ...s.ads, ...run.ads }
+      if (Array.isArray(run.prior_lessons) && run.prior_lessons.length) s.prior_lessons = lessonList(run.prior_lessons)
+      if (Array.isArray(run.lessons) && run.lessons.length) s.lessons = lessonList(run.lessons)
+      if (run.twins && typeof run.twins === 'object' && Object.keys(run.twins).length) s.twins = { ...s.twins, ...run.twins }
       break
     }
+    // ---------------------------------------------------------------- persistent crowd twins (CONTRACT §10 v4)
+    case 'crowd_assembled': {
+      const twins = { ...s.twins }
+      for (const t of (Array.isArray(d.twins) ? d.twins : []) as Twin[]) if (t && t.id) twins[t.id] = t
+      const island = String(d.island ?? '')
+      s = {
+        ...s,
+        twins,
+        crowdInfo: { ...s.crowdInfo, [island]: { reused: Number(d.reused ?? 0), new: Number(d.new ?? 0), seq: ev.seq } },
+      }
+      break
+    }
+    case 'twin_reacted': {
+      const adId = String(d.ad_id ?? '')
+      const w = d.would === 'buy' || d.would === 'share' ? d.would : 'ignore'
+      const cur = s.twinVotes[adId] ?? { buy: 0, share: 0, ignore: 0 }
+      s = { ...s, twinVotes: { ...s.twinVotes, [adId]: { ...cur, [w]: cur[w as 'buy' | 'share' | 'ignore'] + 1 } } }
+      break
+    }
+    // ---------------------------------------------------------------- cross-idea memory (CONTRACT §9 v3)
+    case 'prior_lessons_loaded':
+      s = {
+        ...s,
+        prior_lessons: lessonList(d.lessons),
+        crossIdeaStats: d.cross_idea_stats && typeof d.cross_idea_stats === 'object' ? d.cross_idea_stats : {},
+        priorLessonsInfo: { ms: Number(d.ms ?? 0), backend: String(d.backend ?? ''), seq: ev.seq },
+      }
+      break
+    case 'lessons_learned':
+      s = { ...s, lessons: lessonList(d.lessons), lessonsCommit: d.commit ?? null }
+      break
     // ---------------------------------------------------------------- research phase (CONTRACT §8 v2)
     case 'research_started': {
       const idea: string = d.idea ?? s.brief.idea
@@ -443,7 +519,7 @@ export function reduce(prev: RunState, ev: Event): RunState {
       const ad_ids = g.ad_ids.includes(ad.id) ? g.ad_ids : [...g.ad_ids, ad.id]
       s = {
         ...s,
-        ads: { ...s.ads, [ad.id]: { ...ad, assets: ad.assets ?? [], fitness: ad.fitness ?? {}, inspired_by: ad.inspired_by ?? [] } },
+        ads: { ...s.ads, [ad.id]: { ...ad, assets: ad.assets ?? [], fitness: ad.fitness ?? {}, inspired_by: ad.inspired_by ?? [], lessons_used: ad.lessons_used ?? [] } },
         generations: upsertGen(gens, ad.generation, { ad_ids }),
         bornSeq: { ...s.bornSeq, [ad.id]: ev.seq },
         current_generation: Math.max(s.current_generation, ad.generation),
@@ -778,6 +854,12 @@ export function opinionsCount(s: RunState): number {
 
 export function isResearchPhase(status: RunStatus): boolean {
   return status === 'researching' || status === 'awaiting_research_approval'
+}
+
+/** Lessons an ad used, resolved from prior_lessons (then this run's lessons); unknown ids are skipped. */
+export function lessonsUsedBy(s: RunState, ad: Ad): Lesson[] {
+  const byId = new Map([...s.lessons, ...s.prior_lessons].map((l) => [l.id, l]))
+  return (ad.lessons_used ?? []).map((id) => byId.get(id)).filter((l): l is Lesson => !!l)
 }
 
 /** Findings that inspired an ad, resolved from the dossier (unknown ids are skipped). */

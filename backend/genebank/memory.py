@@ -21,9 +21,10 @@ from typing import Any, Optional
 
 from backend.config import get_settings
 from backend.genebank.base import (CROSS_IDEA_GENES_CYPHER, INSIGHTS_BY_ISLAND_CYPHER, LESSONS_BY_ISLAND_CYPHER,
-                                   TRANSFER_KEYS, WINNING_INSIGHTS_CYPHER, cross_stats_from_rows, graph_label,
-                                   graph_payload, graph_props, norm_gene_value, rank_lessons)
-from backend.models import GENE_KEYS, Brief, Event, Lesson, Run
+                                   TRANSFER_KEYS, TWIN_MEMORY_CYPHER, WINNING_INSIGHTS_CYPHER, cross_stats_from_rows,
+                                   graph_label, graph_payload, graph_props, norm_gene_value, pick_reacted,
+                                   rank_lessons, rank_twins, twin_from_row)
+from backend.models import GENE_KEYS, Brief, Event, Lesson, Run, Twin
 
 log = logging.getLogger("darwin.genebank.memory")
 
@@ -40,6 +41,7 @@ NAMED_QUERIES = {
     "insights_by_island": INSIGHTS_BY_ISLAND_CYPHER,
     "lessons_by_island": LESSONS_BY_ISLAND_CYPHER,
     "cross_idea_genes": CROSS_IDEA_GENES_CYPHER,
+    "twin_memory": TWIN_MEMORY_CYPHER,
 }
 
 
@@ -60,6 +62,10 @@ class MemoryGeneBank:
         self.data.setdefault("lessons", {})   # lid -> lesson row (turing.lesson_row shape)
         self.data.setdefault("recalled", {})  # run_id -> [lid] loaded at that run's start
         self.data.setdefault("runs", {})      # run_id -> {idea, islands, created_at, parent_run_id}
+        # v4 persistent crowd twins (CONTRACT §10)
+        self.data.setdefault("twins", {})           # tid -> Twin dict
+        self.data.setdefault("assembled", {})       # run_id -> [tid]
+        self.data.setdefault("twin_reactions", {})  # tid -> {ad_id: [run_id, score, would]}
         self._dirty = False
 
     # ------------------------------------------------------------------ persistence
@@ -139,6 +145,23 @@ class MemoryGeneBank:
             elif t == "lessons_learned":
                 self._add_lessons(ev.run_id, d.get("lessons") or [], ts=ev.ts)
                 self.save()
+            elif t == "crowd_assembled":
+                ids = self.data["assembled"].setdefault(ev.run_id, [])
+                for x in d.get("twins") or []:
+                    tw = Twin.model_validate(x)
+                    prev = self.data["twins"].get(tw.id) or {}
+                    row = tw.model_dump(mode="json")
+                    row["runs_seen"] = max(int(prev.get("runs_seen") or 0), tw.runs_seen)
+                    row["last_seen"] = max(float(prev.get("last_seen") or 0), tw.last_seen or ev.ts)
+                    self.data["twins"][tw.id] = row
+                    if tw.id not in ids:
+                        ids.append(tw.id)
+                self._dirty = True
+            elif t == "twin_reacted":
+                tid, aid = str(d.get("twin_id") or ""), str(d.get("ad_id") or "")
+                if tid and aid:
+                    self.data["twin_reactions"].setdefault(tid, {})[aid] = [
+                        ev.run_id, round(float(d.get("score") or 0.0), 4), str(d.get("would") or "")]
             elif t == "prior_lessons_loaded":
                 self._add_lessons(ev.run_id, d.get("lessons") or [], ts=ev.ts, recalled=True)
             elif t in _RESEARCH_EVENTS or t == "run_started":
@@ -224,6 +247,37 @@ class MemoryGeneBank:
         except Exception as e:  # never raise into the loop
             log.warning("memory genebank commit_lessons failed: %s", e)
             return f"local:{run.id}:lessons"
+
+    async def twins(self, island: str, limit: int = 60, idea: str = "", context: str = "") -> list[Twin]:
+        try:
+            pool = [t for t in (twin_from_row(r) for r in self.data["twins"].values() if r.get("island") == island) if t]
+            return rank_twins(pool, idea, context, limit)
+        except Exception as e:
+            log.warning("memory genebank twins failed: %s", e)
+            return []
+
+    def _twin_memory_rows(self) -> list[dict[str, Any]]:
+        ad_idea: dict[str, str] = {}
+        runs = self._graph_runs()
+        for a in self.data["ads"].values():
+            ad_idea[a["id"]] = (runs.get(a["run_id"]) or {}).get("idea") or ""
+        rows: list[dict[str, Any]] = []
+        for tid, reacts in self.data["twin_reactions"].items():
+            rset = {v[0] for v in reacts.values()}
+            if len(rset) < 2:
+                continue
+            t = self.data["twins"].get(tid) or {}
+            by: dict[str, list] = {}
+            for aid, (rid, score, would) in reacts.items():
+                idea = ad_idea.get(aid) or (runs.get(rid) or {}).get("idea") or ""
+                by.setdefault(idea, []).append((score, would))
+            for idea, xs in by.items():
+                rows.append({"twin_id": tid, "name": t.get("name", ""), "island": t.get("island", ""),
+                             "segment": t.get("segment", ""), "runs_seen": t.get("runs_seen", 0), "runs": len(rset),
+                             "idea": idea, "avg_score": round(sum(x[0] for x in xs) / len(xs), 4),
+                             "reactions": len(xs), "would_buy": sum(1 for x in xs if x[1] == "buy")})
+        rows.sort(key=lambda r: (-r["runs"], r["twin_id"], r["idea"]))
+        return rows[:200]
 
     def _lesson_rows(self) -> list[dict[str, Any]]:
         return [{**r, "id": r["lid"]} for r in self.data["lessons"].values()]
@@ -368,6 +422,34 @@ class MemoryGeneBank:
                           budget=max(3, int(L * 0.03)))
                 edge(f"Run:{rid}", pid, "RESEARCHED")
                 edge(pid, f"Island:{isl}", "ABOUT")
+        # v4 crowd twins assembled by the runs in scope (most-reused first), their research + reactions
+        tw_ids: list[str] = []
+        for rid in runs:
+            for tid in self.data["assembled"].get(rid, []):
+                if tid not in tw_ids and tid in self.data["twins"]:
+                    tw_ids.append(tid)
+        tw_ids.sort(key=lambda t: (-int(self.data["twins"][t].get("runs_seen") or 0), t))
+        tbudget = max(10, int(L * (0.12 if scope == "run" else 0.08)))
+        for tid in tw_ids:
+            t = self.data["twins"][tid]
+            props = {**{k: v for k, v in t.items() if k not in ("id", "interests", "finding_ids")},
+                     "tid": tid, "interests": "; ".join(t.get("interests") or [])}
+            nid = add("Twin", tid, props, budget=tbudget)
+            if not nid:
+                continue
+            edge(nid, f"Island:{t.get('island')}", "LIVES_IN")
+            for fid in t.get("finding_ids") or []:
+                edge(nid, f"Finding:{fid}", "DERIVED_FROM")
+        for rid in runs:
+            for tid in self.data["assembled"].get(rid, []):
+                edge(f"Run:{rid}", f"Twin:{tid}", "ASSEMBLED")
+        shown_ads = {n["props"].get("id") for n in nodes.values() if n["type"] == "Ad"}
+        rrows = [{"twin": tid, "ad": aid, "score": v[1], "would": v[2], "run_id": v[0]}
+                 for tid in tw_ids if f"Twin:{tid}" in nodes
+                 for aid, v in (self.data["twin_reactions"].get(tid) or {}).items() if aid in shown_ads]
+        for r in pick_reacted(rrows):
+            edges.append({"source": f"Twin:{r['twin']}", "target": f"Ad:{r['ad']}", "type": "REACTED_TO",
+                          "props": {"score": r["score"], "would": r["would"], "run_id": r["run_id"]}})
         # genes: lesson genes, then the selected ads' genes (transferable keys first, most shared first)
         for l in lessons:
             if l.get("gene_key") and l.get("gene_value") and f"Lesson:{l['lid']}" in nodes:
@@ -745,6 +827,9 @@ class MemoryGeneBank:
             rows.sort(key=lambda r: (r["island"] or "", -int(r["wins"] or 0)))
             rows = rows[:200]
             q = NAMED_QUERIES["lessons_by_island"]
+        elif name == "twin_memory":
+            rows = self._twin_memory_rows()
+            q = NAMED_QUERIES["twin_memory"]
         elif name == "cross_idea_genes":
             ideas_by_run = {rid: (m.get("idea") or "") for rid, m in self._graph_runs().items()}
             agg: dict[tuple, dict[str, Any]] = {}

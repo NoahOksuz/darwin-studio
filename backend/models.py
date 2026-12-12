@@ -157,6 +157,26 @@ class Lesson(BaseModel):
     source: Literal["llm_distilled", "synthetic"] = "llm_distilled"  # simulated-crowd evidence, never real people
 
 
+class Twin(BaseModel):
+    """A simulated crowd member stored as a first-class, persistent node in the ONE shared TuringDB graph
+    ("digital twins stored as graph nodes"). Synthesised by an LLM from web research — never a real person.
+    Reused across runs: the same twin can judge ads of different ideas (CONTRACT §10)."""
+    id: str                          # "twin_" + short hash
+    island: str
+    name: str
+    age_band: str = ""               # "18-24" | "25-34" | "35-44" | "45-54" | "55-64" | "65+"
+    occupation: str = ""
+    segment: str = ""                # researched audience segment (IslandProfile.persona_hints) it belongs to
+    interests: list[str] = Field(default_factory=list)
+    values: str = ""
+    created_run_id: str = ""
+    idea_first_seen: str = ""
+    finding_ids: list[str] = Field(default_factory=list)  # research findings it was synthesised from
+    runs_seen: int = 0               # runs whose crowd included this twin (incl. the current one)
+    last_seen: float = 0.0           # unix time of the latest run that assembled it (recency ranking)
+    provenance: str = "synthesised by LLM from web research — simulated, not a real person"
+
+
 class Brief(BaseModel):
     # The idea is the ONLY required human input. Every field below it is DERIVED by
     # research (event brief_derived) and editable by the human at the research gate.
@@ -304,6 +324,7 @@ class Run(BaseModel):
     research: Optional[ResearchDossier] = None
     prior_lessons: list[Lesson] = Field(default_factory=list)   # loaded from the gene bank before research/seeding
     lessons: list[Lesson] = Field(default_factory=list)         # distilled from THIS run at the end
+    twins: dict[str, Twin] = Field(default_factory=dict)        # the run's simulated crowd (twin id -> Twin)
     parent_run_id: Optional[str] = None       # set for forks / rollbacks
     forked_from_generation: Optional[int] = None
     cost_usd_total: float = 0.0
@@ -319,6 +340,9 @@ EventType = Literal[
     "run_started",          # {run: Run (without ads)}
     "prior_lessons_loaded", # {lessons: [Lesson], cross_idea_stats: {island: {gene_key: [{value, win_rate, n}]}}, ms, backend}
     "lessons_learned",      # {lessons: [Lesson], commit}
+    "crowd_assembled",      # {island, twins: [Twin], reused: int, new: int}   (before judging gen 0)
+    "twin_reacted",         # {ad_id, twin_id, island, score (0..1), would: "buy"|"share"|"ignore",
+                            #  metrics: {appeal, believability, clarity, brand_fit, intent} (1-5), quote}
     "research_started",     # {idea, islands, provider, plan: [{query_id, island, category, query}]}
     "research_query",       # {query_id, island, category, query, provider, status: "running"|"done"|"failed", results: int}
     "research_source",      # {source: Source}

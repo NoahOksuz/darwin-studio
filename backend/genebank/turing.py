@@ -36,9 +36,10 @@ from typing import Any, Iterable, Optional
 
 from backend.genebank.base import (CROSS_IDEA_GENES_CYPHER, CROSS_IDEA_STATS_CYPHER, INSIGHTS_BY_ISLAND_CYPHER,
                                    LESSONS_BY_ISLAND_CYPHER, PRIOR_INSIGHTS_CYPHER, PRIOR_LESSONS_CYPHER,
-                                   TRANSFER_KEYS, WINNING_INSIGHTS_CYPHER, cross_stats_from_rows, graph_label,
-                                   graph_payload, graph_props, rank_lessons)
-from backend.models import GENE_KEYS, RESEARCH_PROVIDER_LABELS, SOURCE_LABELS, Brief, Event, Lesson, Run
+                                   TRANSFER_KEYS, TWIN_MEMORY_CYPHER, TWINS_CYPHER, WINNING_INSIGHTS_CYPHER,
+                                   cross_stats_from_rows, graph_label, graph_payload, graph_props, pick_reacted,
+                                   rank_lessons, rank_twins, twin_from_row)
+from backend.models import GENE_KEYS, RESEARCH_PROVIDER_LABELS, SOURCE_LABELS, Brief, Event, Lesson, Run, Twin
 
 log = logging.getLogger("darwin.genebank.turing")
 
@@ -318,6 +319,10 @@ NAMED_QUERIES: dict[str, dict[str, Any]] = {
         "title": "Transferable genes (emotion, format, audience lens) by win rate across ALL ideas",
         "cypher": CROSS_IDEA_GENES_CYPHER,
     },
+    "twin_memory": {
+        "title": "Crowd twins that judged ads in 2+ runs: average score per idea (simulated people)",
+        "cypher": TWIN_MEMORY_CYPHER,
+    },
 }
 
 
@@ -351,6 +356,11 @@ class _RunState:
         self.recalled: set[str] = set()
         self.written_lessons: dict[str, tuple] = {}
         self.written_recalled: set[str] = set()
+        # v4 persistent crowd twins: the run's crowd (crowd_assembled) and per-twin reactions (twin_reacted)
+        self.twins: dict[str, dict[str, Any]] = {}
+        self.twin_reacts: dict[tuple[str, str], dict[str, Any]] = {}
+        self.written_twins: dict[str, tuple] = {}
+        self.written_reacts: set[tuple[str, str]] = set()
 
     # ---- events ---------------------------------------------------------- #
     def apply(self, ev: Event) -> bool:
@@ -377,6 +387,13 @@ class _RunState:
             self.add_lessons(run.get("prior_lessons") or [], ts=ev.ts, recalled=True)
         elif t == "lessons_learned":
             return self.add_lessons(d.get("lessons") or [], ts=ev.ts)
+        elif t == "crowd_assembled":
+            self.add_twins(d.get("twins") or [], ts=ev.ts)
+        elif t == "twin_reacted":
+            tid, aid = _s(d.get("twin_id")), _s(d.get("ad_id"))
+            if tid and aid:
+                self.twin_reacts[(tid, aid)] = {"a": tid, "b": aid, "score": _f(d.get("score")),
+                                                "would": _s(d.get("would")), "run_id": self.run_id}
         elif t == "prior_lessons_loaded":
             self.add_lessons(d.get("lessons") or [], ts=ev.ts, recalled=True)
         elif t == "research_started":
@@ -514,6 +531,17 @@ class _RunState:
                 new = True
         return new
 
+    # ---- crowd twins (v4) ------------------------------------------------------ #
+    def add_twins(self, twins: Iterable[Any], ts: Optional[float] = None) -> None:
+        for x in twins or []:
+            t = x if isinstance(x, Twin) else Twin.model_validate(x)
+            self.twins[t.id] = {
+                "tid": t.id, "island": t.island, "name": t.name, "age_band": t.age_band, "occupation": t.occupation,
+                "segment": t.segment, "interests": "; ".join(t.interests), "values": t.values,
+                "provenance": t.provenance, "runs_seen": int(t.runs_seen or 0), "created_run_id": t.created_run_id,
+                "idea_first_seen": t.idea_first_seen, "last_seen": _f(t.last_seen or ts or time.time()),
+                "_findings": list(t.finding_ids)}
+
     # ---- research ---------------------------------------------------------- #
     def _ensure_idea(self) -> None:
         if not self.research["idea"]:
@@ -580,6 +608,9 @@ class _RunState:
             self.add_lessons(run.lessons)
         if run.prior_lessons:
             self.add_lessons(run.prior_lessons, recalled=True)
+        missing = [t for tid, t in run.twins.items() if tid not in self.twins]
+        if missing:
+            self.add_twins(missing)
 
     def apply_meta(self, run: Run) -> None:
         b = run.brief
@@ -739,7 +770,9 @@ class TuringGeneBank:
             "inspired_by",
             # v3 lessons
             "lesson", "lesson_foreign", "learned", "recalled", "lesson_about", "evidenced_by", "about_gene", "used_lesson",
-            "_sigs", "_lessons", "_recalled")}
+            # v4 crowd twins
+            "twin", "lives_in", "derived_from", "assembled", "reacted_to",
+            "_sigs", "_lessons", "_recalled", "_twins", "_reacts")}
         rid = st.run_id
         m = st.meta
         meta_sig = _meta_sig(m)
@@ -819,6 +852,21 @@ class TuringGeneBank:
                 p["killed_by"].append({"a": aid, "b": r_id})
         self._research_payload(st, p)
         self._lessons_payload(st, p)
+        for tid, t in st.twins.items():
+            sig = tuple(sorted((k, json.dumps(v, sort_keys=True, default=str)) for k, v in t.items()))
+            if st.written_twins.get(tid) == sig:
+                continue
+            p["twin"].append({k: v for k, v in t.items() if not k.startswith("_")})
+            p["_twins"].append((tid, sig))
+            if t["island"]:
+                p["island"].append({"name": t["island"]})
+                p["lives_in"].append({"a": tid, "b": t["island"]})
+            p["derived_from"].extend({"a": tid, "b": fid} for fid in t.get("_findings") or [])
+            p["assembled"].append({"a": rid, "b": tid})
+        for k, r in st.twin_reacts.items():
+            if k not in st.written_reacts:
+                p["reacted_to"].append(dict(r))
+                p["_reacts"].append(k)
         for g in sorted(gens):
             p["generation"].append({"gid": f"{rid}:{g}", "run_id": rid, "generation": g})
             p["in_run"].append({"a": f"{rid}:{g}", "b": rid})
@@ -974,6 +1022,9 @@ class TuringGeneBank:
         for lid, sig in p.get("_lessons") or []:
             st.written_lessons[lid] = sig
         st.written_recalled.update(p.get("_recalled") or [])
+        for tid, sig in p.get("_twins") or []:
+            st.written_twins[tid] = sig
+        st.written_reacts.update(p.get("_reacts") or [])
 
     def _write(self, p: dict[str, list]) -> str:
         """Must hold _db_lock. One change: nodes, COMMIT, edges, CHANGE SUBMIT. Returns HEAD hash."""
@@ -1024,6 +1075,11 @@ class TuringGeneBank:
                  "n.island = r.island, n.polarity = r.polarity, n.text = r.text, n.gene_key = r.gene_key, "
                  "n.gene_value = r.gene_value, n.wins = r.wins, n.total = r.total, n.source = r.source, "
                  "n.created_at = r.created_at", p["lesson_foreign"])
+            B(c, "UNWIND $rows AS r MERGE (n:Twin {tid: r.tid}) SET n.island = r.island, n.name = r.name, "
+                 "n.age_band = r.age_band, n.occupation = r.occupation, n.segment = r.segment, "
+                 "n.interests = r.interests, n.values = r.values, n.provenance = r.provenance, "
+                 "n.runs_seen = r.runs_seen, n.created_run_id = r.created_run_id, "
+                 "n.idea_first_seen = r.idea_first_seen, n.last_seen = r.last_seen", p["twin"])
             if self._pending_commit_props:
                 B(c, "UNWIND $rows AS r MATCH (n:Generation {gid: r.gid}) SET n.commit = r.commit",
                   self._pending_commit_props)
@@ -1058,6 +1114,12 @@ class TuringGeneBank:
                 ("evidenced_by", "Lesson", "lid", "Ad", "id", "EVIDENCED_BY", ""),
                 ("about_gene", "Lesson", "lid", "Gene", "gid", "ABOUT_GENE", ""),
                 ("used_lesson", "Ad", "id", "Lesson", "lid", "USED_LESSON", ""),
+                # v4 crowd twins
+                ("lives_in", "Twin", "tid", "Island", "name", "LIVES_IN", ""),
+                ("derived_from", "Twin", "tid", "Finding", "fid", "DERIVED_FROM", ""),
+                ("assembled", "Run", "id", "Twin", "tid", "ASSEMBLED", ""),
+                ("reacted_to", "Twin", "tid", "Ad", "id", "REACTED_TO",
+                 "SET e.score = r.score, e.would = r.would, e.run_id = r.run_id"),
             ]
             for key, la, pa, lb, pb, et, extra in E:
                 if p.get(key):
@@ -1240,10 +1302,26 @@ class TuringGeneBank:
                                                        "wins": WIN_FATES, "keys": TRANSFER_KEYS})
         return cross_stats_from_rows(rows)
 
+    # ------------------------------------------------------------- crowd twins (v4)
+    async def twins(self, island: str, limit: int = 60, idea: str = "", context: str = "") -> list[Twin]:
+        try:
+            return await asyncio.to_thread(self._twins_sync, island, limit, idea, context)
+        except Exception as e:
+            if self.strict:
+                raise
+            log.warning("genebank(turingdb): twins failed: %s", e)
+            return []
+
+    def _twins_sync(self, island: str, limit: int, idea: str, context: str) -> list[Twin]:
+        rows, _ = self._read(TWINS_CYPHER, {"island": island})
+        pool = [t for t in (twin_from_row(r) for r in rows) if t]
+        return rank_twins(pool, idea, context, limit)
+
     # ------------------------------------------------------------------ graph (v3)
     # (label, key property) of every node type the graph view shows
     GRAPH_KEYS = {"Idea": "iid", "Run": "id", "Lesson": "lid", "Finding": "fid", "Source": "sid",
-                  "Competitor": "cid", "Ad": "id", "Gene": "gid", "Island": "name", "IslandProfile": "pid"}
+                  "Competitor": "cid", "Ad": "id", "Gene": "gid", "Island": "name", "IslandProfile": "pid",
+                  "Twin": "tid"}
     # (from label, edge type, to label) pairs fetched among the selected nodes
     GRAPH_EDGES = [
         ("Run", "EXPLORES", "Idea"), ("Run", "LEARNED", "Lesson"), ("Run", "RECALLED", "Lesson"),
@@ -1253,6 +1331,7 @@ class TuringGeneBank:
         ("Ad", "HAS_GENE", "Gene"), ("Ad", "PARENT_OF", "Ad"), ("Ad", "ON_ISLAND", "Island"),
         ("Finding", "CITES", "Source"), ("Finding", "ABOUT", "Island"), ("IslandProfile", "ABOUT", "Island"),
         ("Competitor", "ACTIVE_IN", "Island"),
+        ("Twin", "LIVES_IN", "Island"), ("Twin", "DERIVED_FROM", "Finding"), ("Run", "ASSEMBLED", "Twin"),
     ]
 
     async def graph(self, scope: str = "all", run_id: Optional[str] = None, limit: int = 400) -> dict[str, Any]:
@@ -1357,6 +1436,12 @@ class TuringGeneBank:
         for r in q("MATCH (r:Run)-[:RESEARCHED]->(n:IslandProfile) WHERE r.id IN $runs "
                    "RETURN DISTINCT properties(n) AS p", rp):
             add("IslandProfile", r.get("p") or {}, budget=max(3, int(L * 0.03)))
+        # v4 crowd twins assembled by the runs in scope, most-reused first (capped for readability)
+        trows = [r.get("p") or {} for r in q("MATCH (r:Run)-[:ASSEMBLED]->(n:Twin) WHERE r.id IN $runs "
+                                             "RETURN DISTINCT properties(n) AS p", rp)]
+        trows.sort(key=lambda t: (-_i(t.get("runs_seen"), 0), _s(t.get("tid"))))
+        for t in trows:
+            add("Twin", t, budget=max(10, int(L * (0.12 if scope == "run" else 0.08))))
         # genes of the selected ads: transferable keys + the most shared values first; plus lesson genes
         ad_ids = [n["props"]["id"] for n in nodes.values() if n["type"] == "Ad"]
         if lesson_ids:
@@ -1387,6 +1472,14 @@ class TuringGeneBank:
             for r in q(cy, {"xs": xs, "ys": ys}):
                 if r.get("a") is not None and r.get("b") is not None:
                     edges.append({"source": f"{la}:{r['a']}", "target": f"{lb}:{r['b']}", "type": et})
+        # REACTED_TO only between shown twins and shown ads, at most REACTED_EDGES_PER_TWIN per twin (best first)
+        if by_type.get("Twin") and by_type.get("Ad"):
+            cy = ("MATCH (x:Twin)-[e:REACTED_TO]->(y:Ad) WHERE x.tid IN $xs AND y.id IN $ys "
+                  "RETURN x.tid AS twin, y.id AS ad, e.score AS score, e.would AS would, e.run_id AS run_id")
+            for r in pick_reacted(q(cy, {"xs": by_type["Twin"], "ys": by_type["Ad"]})):
+                edges.append({"source": f"Twin:{r['twin']}", "target": f"Ad:{r['ad']}", "type": "REACTED_TO",
+                              "props": {"score": _f(r.get("score")), "would": _s(r.get("would")),
+                                        "run_id": _s(r.get("run_id"))}})
         # derived: Ad -> Run (the graph goes Ad-[:IN_GENERATION]->Generation-[:IN_RUN]->Run; Generation is hidden)
         run_set = set(by_type.get("Run", []))
         for n in nodes.values():

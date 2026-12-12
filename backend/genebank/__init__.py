@@ -12,7 +12,7 @@ from typing import Any, Optional
 
 from backend.config import get_settings
 from backend.genebank.memory import MemoryGeneBank
-from backend.models import Brief, Event, Lesson, Run
+from backend.models import Brief, Event, Lesson, Run, Twin
 
 log = logging.getLogger("darwin.genebank")
 
@@ -122,6 +122,10 @@ class ResilientGeneBank:
 
     async def graph(self, scope: str = "all", run_id: Optional[str] = None, limit: int = 400) -> dict:
         return await self._call("graph", scope, run_id, limit)
+
+    # ---- v4 persistent crowd twins (the memory shadow records crowd_assembled / twin_reacted too) ---- #
+    async def twins(self, island: str, limit: int = 60, idea: str = "", context: str = "") -> list[Twin]:
+        return await self._call("twins", island, limit, idea, context)
 
 
 def get_genebank(mode: Optional[str] = None) -> Any:

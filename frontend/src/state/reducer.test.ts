@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import fixture from '../dev/fixture.jsonl?raw'
 import type { Event } from '../types'
-import { initialState, reduce, reduceAll } from './reducer'
+import { initialState, lessonsUsedBy, reduce, reduceAll } from './reducer'
 
 const events: Event[] = fixture
   .split('\n')
@@ -177,5 +177,74 @@ describe('research phase (CONTRACT §8 v2)', () => {
     expect(gen0.every((a) => a.inspired_by.length > 0)).toBe(true)
     const ids = new Set(s.research?.findings.map((f) => f.id))
     expect(gen0.every((a) => a.inspired_by.every((id) => ids.has(id)))).toBe(true)
+  })
+})
+
+describe('cross-idea memory (CONTRACT §9 v3)', () => {
+  const lesson = (id: string, polarity: 'works' | 'fails', run_id = 'run_old') => ({
+    id, run_id, idea: 'An older idea', island: 'Japan', polarity, text: `lesson ${id}`, wins: 3, total: 4, evidence_ad_ids: ['ad_x'], source: 'llm_distilled',
+  })
+  const mk = (seq: number, type: string, data: Record<string, unknown>) => ({ seq, ts: 1000 + seq, run_id: 'run_m', type, data }) as unknown as Event
+
+  it('prior_lessons_loaded fills prior_lessons and keeps cross_idea_stats', () => {
+    const stats = { Japan: { emotion: [{ value: 'calm', win_rate: 0.8, n: 5 }] } }
+    const s = reduceAll([
+      mk(0, 'run_started', { run: { id: 'run_m', brief: { idea: 'x' } } }),
+      mk(1, 'prior_lessons_loaded', { lessons: [lesson('lsn_a', 'works'), { text: 'no id — dropped' }, { id: 'lsn_b' }], cross_idea_stats: stats, ms: 12.5, backend: 'turingdb' }),
+    ])
+    expect(s.prior_lessons.map((l) => l.id)).toEqual(['lsn_a', 'lsn_b'])
+    expect(s.prior_lessons[1].polarity).toBe('works') // defaults filled in
+    expect(s.prior_lessons[1].evidence_ad_ids).toEqual([])
+    expect(s.crossIdeaStats).toEqual(stats)
+    expect(s.priorLessonsInfo).toMatchObject({ ms: 12.5, backend: 'turingdb' })
+    expect(s.lessons).toEqual([])
+  })
+
+  it('lessons_learned fills lessons; ads keep lessons_used and resolve them', () => {
+    const s = reduceAll([
+      mk(0, 'run_started', { run: { id: 'run_m' } }),
+      mk(1, 'prior_lessons_loaded', { lessons: [lesson('lsn_a', 'works'), lesson('lsn_f', 'fails')], cross_idea_stats: {}, ms: 1, backend: 'memory' }),
+      mk(2, 'ad_born', { ad: { id: 'ad_1', run_id: 'run_m', generation: 0, island: 'Japan', parents: [], origin: 'seed', mutated_genes: [], genome: {}, headline: 'h', script: 's', species_name: 'A b', status: 'alive', cost_usd: 0, created_at: 0, lessons_used: ['lsn_f', 'lsn_missing'] } }),
+      mk(3, 'ad_born', { ad: { id: 'ad_2', run_id: 'run_m', generation: 0, island: 'UK', parents: [], origin: 'seed', mutated_genes: [], genome: {}, headline: 'h', script: 's', species_name: 'C d', status: 'alive', cost_usd: 0, created_at: 0 } }),
+      mk(4, 'lessons_learned', { lessons: [lesson('lsn_new', 'works', 'run_m')], commit: 'c1' }),
+    ])
+    expect(s.lessons.map((l) => l.id)).toEqual(['lsn_new'])
+    expect(s.lessonsCommit).toBe('c1')
+    expect(s.prior_lessons).toHaveLength(2)
+    expect(s.ads.ad_2.lessons_used).toEqual([])
+    expect(lessonsUsedBy(s, s.ads.ad_1).map((l) => l.polarity)).toEqual(['fails'])
+  })
+
+  it('the synthetic fixture carries prior lessons, lessons_used and learned lessons', () => {
+    const s = reduceAll(events)
+    expect(s.prior_lessons.length).toBeGreaterThan(0)
+    expect(s.lessons.length).toBeGreaterThan(0)
+    expect(Object.values(s.ads).some((a) => (a.lessons_used ?? []).length > 0)).toBe(true)
+    for (const a of Object.values(s.ads)) expect(lessonsUsedBy(s, a)).toHaveLength((a.lessons_used ?? []).length)
+  })
+})
+
+describe('persistent crowd twins (CONTRACT §10 v4)', () => {
+  const mk = (seq: number, type: string, data: Record<string, unknown>) => ({ seq, ts: 1000 + seq, run_id: 'run_t', type, data }) as unknown as Event
+  const twin = (id: string, island = 'UK', runs_seen = 1) => ({
+    id, island, name: `Name ${id}`, age_band: '25-34', occupation: 'nurse', segment: 'commuters', interests: ['rain', 'local'],
+    values: 'honesty', created_run_id: 'run_old', idea_first_seen: 'old idea', finding_ids: ['fnd_1'], runs_seen,
+    provenance: 'synthesised by LLM from web research — simulated, not a real person',
+  })
+
+  it('crowd_assembled fills twins + crowdInfo; twin_reacted only counts votes per ad', () => {
+    const s = reduceAll([
+      mk(0, 'run_started', { run: { id: 'run_t' } }),
+      mk(1, 'crowd_assembled', { island: 'UK', twins: [twin('twin_a', 'UK', 2), twin('twin_b')], reused: 1, new: 1 }),
+      mk(2, 'crowd_assembled', { island: 'Japan', twins: [twin('twin_c', 'Japan')], reused: 0, new: 1 }),
+      mk(3, 'twin_reacted', { ad_id: 'ad_1', twin_id: 'twin_a', island: 'UK', score: 0.8, would: 'buy', metrics: { appeal: 5, believability: 4, clarity: 4, brand_fit: 4, intent: 5 }, quote: 'yes' }),
+      mk(4, 'twin_reacted', { ad_id: 'ad_1', twin_id: 'twin_b', island: 'UK', score: 0.6, would: 'share', metrics: {}, quote: 'ok' }),
+      mk(5, 'twin_reacted', { ad_id: 'ad_1', twin_id: 'twin_b', island: 'UK', score: 0.2, would: 'nonsense', metrics: {}, quote: 'no' }),
+    ])
+    expect(Object.keys(s.twins).sort()).toEqual(['twin_a', 'twin_b', 'twin_c'])
+    expect(s.twins.twin_a.runs_seen).toBe(2)
+    expect(s.crowdInfo.UK).toMatchObject({ reused: 1, new: 1, seq: 1 })
+    expect(s.crowdInfo.Japan).toMatchObject({ reused: 0, new: 1 })
+    expect(s.twinVotes.ad_1).toEqual({ buy: 1, share: 1, ignore: 1 })
   })
 })
