@@ -220,7 +220,7 @@ class Brief(BaseModel):
 class BreederSettings(BaseModel):
     selection_pressure: float = 0.5   # 0 = gentle (keep many, big tournaments are small), 1 = brutal
     elite_count: int = 2              # per island, copied unchanged into next gen
-    parents_count: int = 6            # per island, picked by tournament selection
+    parents_count: int = 4            # per island at pressure 0, picked by tournament selection (scaled by 1-0.8p: 4/2/1)
     mutation_rate: float = 0.3        # probability each child gets >=1 mutated gene
     exploration: float = 0.25         # share of mutations drawn at random instead of gene-bank priors
     judge: Literal["auto", "local_crowd", "mirofish"] = "local_crowd"  # MiroFish skipped for the hackathon; auto = mirofish with fallback
@@ -376,6 +376,7 @@ EventType = Literal[
                             #  claim_risk} (0-10), quote, model, reaction: Reaction, fitness: {jev, ensemble, <crowd kind>}}
     "twin_reacted",         # {ad_id, twin_id, island, score (0..1), would: "buy"|"share"|"ignore",
                             #  metrics: {appeal, believability, clarity, brand_fit, intent} (1-5), quote}
+    "feed_round",           # {island, generation, picks: [{twin_id, stop: ad_id, share: ad_id|null}], ad_ids, n_twins}
     "research_started",     # {idea, islands, provider, plan: [{query_id, island, category, query}]}
     "research_query",       # {query_id, island, category, query, provider, status: "running"|"done"|"failed", results: int}
     "research_source",      # {source: Source}

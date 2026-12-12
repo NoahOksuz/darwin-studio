@@ -173,6 +173,21 @@ export interface TwinReactedData {
   quote: string
 }
 
+/** feed_round payload (CONTRACT §12): comparative judging — each twin scrolls the island's surviving ads in its own
+ *  shuffled order and picks one ad it would STOP for (+ optionally one to SHARE) */
+export interface FeedPick {
+  twin_id: string
+  stop: string
+  share: string | null
+}
+export interface FeedRoundData {
+  island: string
+  generation: number
+  picks: FeedPick[]
+  ad_ids?: string[]
+  n_twins?: number
+}
+
 /** cross_idea_stats from prior_lessons_loaded: {island: {gene_key: [{value, win_rate, n}]}} */
 export type CrossIdeaStats = Record<string, Record<string, { value: string; win_rate: number; n: number }[]>>
 
@@ -376,6 +391,7 @@ export type EventType =
   | 'lessons_learned'
   | 'crowd_assembled'
   | 'twin_reacted'
+  | 'feed_round'
   | 'jev_feasibility'
   | 'jev_scored'
   | 'research_started'
@@ -447,7 +463,7 @@ export const DEFAULT_BRIEF: Brief = {
 export const DEFAULT_SETTINGS: BreederSettings = {
   selection_pressure: 0.5,
   elite_count: 2,
-  parents_count: 6,
+  parents_count: 4,
   mutation_rate: 0.3,
   exploration: 0.25,
   judge: 'auto',

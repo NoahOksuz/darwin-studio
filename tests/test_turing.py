@@ -280,3 +280,13 @@ def test_research_named_queries_on_graph_without_research(populated):
     assert run_(bank.prior_insights("UK")) == []
     assert "Prior insights" not in run_(bank.export_seed_material(Brief(), "UK"))
     assert {"Idea", "Finding", "Source", "Competitor", "IslandProfile"} <= set(bank.stats())
+
+
+def test_priors_idea_filter_no_bleed(populated):
+    """CONTRACT §12: idea-specific gene values only come from runs of the same idea."""
+    bank, run, *_ = populated
+    same = run_(bank.priors("UK", idea=run.brief.idea))
+    assert same.get("hook") and same["hook"][0]["value"] == "Cold platform, warm hands"
+    other = run_(bank.priors("UK", idea="a completely different product"))
+    assert not any(k in other for k in ("hook", "angle", "claim", "cta", "visual_motif"))
+    assert other.get("emotion") == run_(bank.priors("UK")).get("emotion")

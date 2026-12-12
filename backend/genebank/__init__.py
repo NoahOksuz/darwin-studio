@@ -65,8 +65,11 @@ class ResilientGeneBank:
             await self.fallback.commit_generation(run, generation, island)
         return await self._call("commit_generation", run, generation, island)
 
-    async def priors(self, island: str, audience: Optional[str] = None, limit: int = 8) -> dict:
-        return await self._call("priors", island, audience, limit)
+    async def priors(self, island: str, audience: Optional[str] = None, limit: int = 8,
+                     idea: Optional[str] = None) -> dict:
+        if idea is None:
+            return await self._call("priors", island, audience, limit)
+        return await self._call("priors", island, audience, limit, idea=idea)
 
     async def fork(self, run_id: str, generation: int, new_run_id: str) -> Optional[str]:
         return await self._call("fork", run_id, generation, new_run_id)

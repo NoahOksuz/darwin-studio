@@ -11,6 +11,7 @@ The reducer MUTATES `run` in place and returns it (cheap; the live backend keeps
 | crowd_assembled       | run.twins[t.id] = t for each Twin in data.twins (the island's persistent crowd;     |
 |                       |   reused/new are display only)                                                     |
 | twin_reacted          | no-op (per-twin reaction; the aggregated Reaction arrives with ad_scored)          |
+| feed_round            | no-op (comparative feed picks; the blended crowd score arrives with ad_scored)     |
 | jev_feasibility       | run.jev_feasibility = JevFeasibility(data) (Jev's research-gate verdict)           |
 | jev_scored            | ad.fitness.update(data.fitness) (full map incl. jev = score/10 and ensemble)       |
 | run_forked            | parent_run_id=data.parent_run_id; forked_from_generation=data.from_generation      |
@@ -127,7 +128,7 @@ def _apply(run: Run, ev: Event) -> None:
         for x in d.get("twins") or []:
             tw = Twin.model_validate(x)
             run.twins[tw.id] = tw
-    elif t == "twin_reacted":
+    elif t in ("twin_reacted", "feed_round"):
         pass
     elif t == "jev_feasibility":
         run.jev_feasibility = JevFeasibility.model_validate({k: v for k, v in d.items()

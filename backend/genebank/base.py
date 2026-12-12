@@ -51,6 +51,23 @@ INSIGHTS_BY_ISLAND_CYPHER = (
 # --------------------------------------------------------------------------- #
 
 TRANSFER_KEYS = ["emotion", "format", "audience_lens"]  # gene keys whose values transfer across ideas
+# Idea-specific gene keys (every key that is not transferable): their VALUES only make sense for the idea they were
+# bred for, so mutation priors for these keys come only from runs of the SAME idea (CONTRACT §12, "no idea bleed").
+IDEA_KEYS = ["hook", "angle", "visual_motif", "claim", "cta"]
+
+
+def same_idea(a: Any, b: Any) -> bool:
+    na, nb = " ".join(str(a or "").split()).lower(), " ".join(str(b or "").split()).lower()
+    return bool(na) and na == nb
+
+
+def restrict_priors(priors: dict, idea_priors: Optional[dict]) -> dict:
+    """Transferable keys from `priors` (all ideas) + idea-specific keys ONLY from `idea_priors` (same idea)."""
+    out = {k: v for k, v in (priors or {}).items() if k not in IDEA_KEYS}
+    for k, v in (idea_priors or {}).items():
+        if k in IDEA_KEYS and v:
+            out[k] = v
+    return out
 GRAPH_NODE_TYPES = ["Idea", "Run", "Lesson", "Finding", "Source", "Competitor", "Ad", "Gene", "Island",
                     "IslandProfile", "Twin", "Verdict"]
 
@@ -379,9 +396,11 @@ class GeneBank(Protocol):
         """Commit the state after a generation on the island's branch. Returns a commit id (or pseudo id)."""
         ...
 
-    async def priors(self, island: str, audience: Optional[str] = None, limit: int = 8) -> Priors:
+    async def priors(self, island: str, audience: Optional[str] = None, limit: int = 8,
+                     idea: Optional[str] = None) -> Priors:
         """Gene win-rates across ALL runs for this island/audience. win = ad survived selection
-        (or was elite/finalist); loss = killed by predator/selection."""
+        (or was elite/finalist); loss = killed by predator/selection. With `idea`, the idea-specific keys
+        (IDEA_KEYS) only count ads of runs that explored the SAME idea; TRANSFER_KEYS still span all ideas."""
         ...
 
     async def fork(self, run_id: str, generation: int, new_run_id: str) -> Optional[str]:

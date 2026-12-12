@@ -116,6 +116,12 @@ CROWD_SCHEMA = strict_schema({
         "clarity": {"type": "number"}, "brand_fit": {"type": "number"}, "intent": {"type": "number"},
         "would": {"type": "string", "enum": ["buy", "share", "ignore"]}, "reason": _STR}}}},
 })
+# Feed round (comparative judging, CONTRACT §12): each twin picks ONE ad it stops for (+ optionally one to share)
+FEED_SCHEMA = strict_schema({
+    "type": "object",
+    "properties": {"picks": {"type": "array", "items": {"type": "object", "properties": {
+        "twin_id": _STR, "stop": _STR, "share": _STR, "why": _STR}}}},
+})
 # Persistent crowd twins (backend/crowd.py, CONTRACT §10)
 TWINS_SCHEMA = strict_schema({
     "type": "object",
@@ -858,7 +864,8 @@ class MockLLM(LLM):
         wordy = 0.1 if len((ad.get("script") or "").split()) > 55 else 0.0
         qb = QUOTES.get(island, GENERIC_QUOTES)
         out = []
-        for i, p in enumerate(ctx.get("personas", [])):
+        off = int(ctx.get("offset") or 0)  # rating batches (~10 twins per call) keep each twin's global index
+        for i, p in enumerate(ctx.get("personas", []), start=off):
             r = _rng("crowd", genome, island, p.get("name"), i)
             favs = [t.strip().lower() for t in str(p.get("tastes", "")).split(",")]
             bias = sum(0.09 for f in favs if f and f in [x.lower() for x in liked])
@@ -882,6 +889,34 @@ class MockLLM(LLM):
                         "appeal": appeal, "believability": believ, "clarity": clarity, "brand_fit": fit,
                         "intent": intent, "would": would, "reason": reason})
         return {"reactions": out}
+
+    # -- feed round (comparative judging) -------------------------------------------
+    def _t_feed(self, ctx: dict) -> dict:
+        """Each twin scrolls its own shuffled feed: stop = the ad that best fits the hidden island taste (+ the
+        twin's own tastes and a little noise); share = that ad too if it is a strong fit, else none."""
+        island = ctx.get("island", "UK")
+        ads = {a.get("id"): a for a in (ctx.get("ads") or []) if a.get("id")}
+        qb = QUOTES.get(island, GENERIC_QUOTES)
+        out = []
+        for t in ctx.get("twins") or []:
+            order = [x for x in (t.get("feed_order") or list(ads)) if x in ads]
+            if not order:
+                continue
+            favs = [x.strip().lower() for x in str(t.get("tastes", "")).split(",") if x.strip()]
+            best, best_s = order[0], -1.0
+            for pos, aid in enumerate(order):
+                genome = ads[aid].get("genome") or {}
+                base, liked, _ = taste_score(genome, island)
+                r = _rng("feed", genome, island, t.get("twin_id") or t.get("name"))
+                s = base + sum(0.06 for f in favs if f in [x.lower() for x in liked]) + r.gauss(0, 0.05) - 0.004 * pos
+                if s > best_s:
+                    best, best_s = aid, s
+            r = _rng("feed-why", best, t.get("twin_id") or t.get("name"))
+            band = "pos" if best_s >= 0.62 else ("neg" if best_s < 0.4 else "mid")
+            kw = (taste_score(ads[best].get("genome") or {}, island)[1] or ["the hook"])[0]
+            out.append({"twin_id": str(t.get("twin_id") or ""), "stop": best,
+                        "share": best if best_s >= 0.6 else "", "why": r.choice(qb[band]).format(kw=kw)})
+        return {"picks": out}
 
     # -- Jev, the independent judge agent (backend/judges/jev.py) --------------------
     _JEV_CLICHES = ("cozy", "cosy", "festive", "holiday magic", "warm hug", "perfect", "ultimate", "like never before",

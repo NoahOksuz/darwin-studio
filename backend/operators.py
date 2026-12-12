@@ -2,7 +2,8 @@
 
 Selection (CONTRACT §3), pressure p in [0,1]:
   tournament size k = 2 + round(4p)
-  parents kept      = clip(round(parents_count * (1.25 - 0.75p)), 1, pool)
+  parents kept      = clip(floor(parents_count * (1 - 0.8p) + 0.5), 1, pool)   (parents_count default 4:
+                      p=0 -> 4, p=0.5 -> 2, p=1 -> 1; plus elite_count=2 elites -> 6 / 4 / 3 kept of ~10)
   elites            = top elite_count by primary fitness (alive or rescued)
   rescued           = always kept as parents; vetoed/dead never parents
   everything else alive is culled ("outcompeted").
@@ -10,6 +11,7 @@ Selection (CONTRACT §3), pressure p in [0,1]:
 from __future__ import annotations
 
 import json
+import math
 import random
 from typing import Any, Optional
 
@@ -163,7 +165,8 @@ def tournament_size(p: float) -> int:
 
 def parents_kept(settings: BreederSettings) -> int:
     p = max(0.0, min(1.0, settings.selection_pressure))
-    return max(1, round(settings.parents_count * (1.25 - 0.75 * p)))
+    # floor(x + 0.5) (not Python's banker's round) so the frontend's Math.round caption matches exactly
+    return max(1, math.floor(settings.parents_count * (1.0 - 0.8 * p) + 0.5))
 
 
 def select(ads: list[Ad], settings: BreederSettings, rng: Optional[random.Random] = None
@@ -185,3 +188,42 @@ def select(ads: list[Ad], settings: BreederSettings, rng: Optional[random.Random
         pool.remove(winner)
     culled = pool
     return elites, parents, culled
+
+
+# --------------------------------------------------------------------------- #
+# Idea-bleed guard (CONTRACT §12)
+# --------------------------------------------------------------------------- #
+
+
+def norm_headline(text: Any) -> str:
+    return " ".join(str(text or "").split()).strip().lower()
+
+
+async def fix_headline_bleed(ad: Ad, brief: Brief, llm: LLM, banned: set[str]) -> bool:
+    """If `ad.headline` exactly matches (case-insensitive) a headline bred for a DIFFERENT idea, mutate its hook
+    once with a fresh LLM value and rewrite the copy in place (id, parents, origin kept). Returns True if the ad
+    was changed. One attempt only: a second collision is left as is (logged by the caller)."""
+    if not banned or norm_headline(ad.headline) not in banned or "hook" in (brief.locked_genes or {}):
+        return False
+    genome = {k: ad.genome.get(k) for k in GENE_KEYS}
+    ctx = {"brief": brief.model_dump(), "island": ad.island, "genome": genome, "genes": ["hook"],
+           "salt": [ad.id, "bleed"]}
+    user = json.dumps({"product": brief.product, "brand": brief.brand, "idea": brief.idea, "island_market": ad.island,
+                       "brand_rules": brief.brand_rules, "banned_claims": brief.banned_claims, "genome": genome,
+                       "genes_to_mutate": ["hook"],
+                       "never_use_this_headline (it belongs to a different product)": ad.headline,
+                       "rule": "Write a fresh headline specifically about THIS idea's product."}, ensure_ascii=False)
+    out = await llm.complete_json("mutate", MUTATE_SYSTEM, user, MUTATE_SCHEMA, tier="smart", temperature=1.0, context=ctx)
+    for m in out.get("mutations") or []:
+        if m.get("gene") == "hook" and str(m.get("value") or "").strip():
+            genome["hook"] = str(m["value"]).strip()
+    head = str(out.get("headline") or "").strip()
+    if not head:
+        return False
+    ad.genome = ad.genome.model_copy(update={"hook": genome["hook"]})
+    ad.headline = head
+    if str(out.get("script") or "").strip():
+        ad.script = " ".join(str(out["script"]).split()[:60])
+    if "hook" not in ad.mutated_genes:
+        ad.mutated_genes = [*ad.mutated_genes, "hook"]
+    return True

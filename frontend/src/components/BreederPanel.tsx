@@ -8,7 +8,7 @@ import { weightCaption } from './jev'
 
 function pressureText(p: number, parents: number) {
   const k = 2 + Math.round(4 * p)
-  const kept = Math.max(1, Math.min(parents, Math.round(parents * (1.25 - 0.75 * p))))
+  const kept = Math.max(1, Math.min(parents, Math.round(parents * (1 - 0.8 * p))))
   const mood = p < 0.25 ? 'Gentle — a nature reserve.' : p < 0.6 ? 'Balanced — ordinary Darwinism.' : p < 0.85 ? 'Harsh — a cold winter.' : 'Brutal — mass extinction event.'
   return `${mood} Tournament size ${k}; ~${kept} parents kept per island.`
 }

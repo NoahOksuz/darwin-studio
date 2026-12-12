@@ -124,7 +124,13 @@ def main() -> int:
             say("timeout")
             return 1
     if a.finals:
+        # the finals can race the end of evolution (lessons / last commit still settling): retry while 409, up to 60s
+        t_f = time.time()
         f = call("POST", f"/api/runs/{rid}/finals")
+        while f.get("status") == 409 and time.time() - t_f < 60:
+            say(f"  finals not ready yet (409: {str(f.get('error'))[:120]}); retrying")
+            time.sleep(3)
+            f = call("POST", f"/api/runs/{rid}/finals")
         say(f"finals started: {json.dumps(f)[:300]}")
     if a.finish:
         w = call("POST", f"/api/runs/{rid}/finish", {})

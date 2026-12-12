@@ -1,4 +1,12 @@
-"""LocalCrowd judge: an LLM role-plays a 20-persona panel per island (one fast-tier call per ad).
+"""LocalCrowd judge: an LLM role-plays a 20-persona panel per island.
+
+Two steps per island and generation (CONTRACT §12):
+1. ratings — every ad rated on absolute 1-5 scales, twins split into batches of ~10 per fast-tier call
+   (less anchoring than all 20 in one call);
+2. feed round — comparative: the island's twins (batches of ~5 per call, in parallel) each scroll ALL of the
+   surviving ads as a social feed in their own shuffled order and pick ONE ad they would stop for (+ optionally
+   one to share). attention = (stops + 0.5*shares) / twins, rank-normalised within the island -> 0..1, and
+   crowd score = 0.4 * rating + 0.6 * attention (Reaction.metrics: rating, attention, stops, shares).
 
 The panel is the run's persistent crowd of twins (backend/crowd.py, CONTRACT §10) set via set_crowd(); legacy
 callers without twins get personas generated once per run+island. Either way the panel is cached in
@@ -11,17 +19,23 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import random
 import statistics
 from pathlib import Path
 from typing import Awaitable, Callable, Optional
 
 from backend.config import get_settings
 from backend.judges.base import FeedCallback
-from backend.llm import CROWD_SCHEMA, LLM, MOCK_PROVENANCE, PERSONAS_SCHEMA
+from backend.llm import CROWD_SCHEMA, FEED_SCHEMA, LLM, MOCK_PROVENANCE, PERSONAS_SCHEMA
 from backend.models import SOURCE_LABELS, Ad, Brief, IslandProfile, Reaction, Twin
 
 # on_twin(ad_id, twin_id, island, score 0..1, would, metrics {appeal..intent: 1-5}, quote)
 TwinCallback = Callable[[str, str, str, float, str, dict, str], Awaitable[None]]
+# on_feed_round(island, picks [{twin_id, stop, share|None}], ad_ids, n_twins)
+FeedRoundCallback = Callable[[str, list, list, int], Awaitable[None]]
+RATING_BATCH = 10   # twins per rating call (2 calls per ad for a 20-twin panel)
+FEED_BATCH = 5      # twins per feed-round call
+RATING_WEIGHT = 0.4  # crowd score = 0.4 * absolute rating + 0.6 * rank-normalised feed attention
 WOULD = ("buy", "share", "ignore")
 
 log = logging.getLogger("darwin.local_crowd")
@@ -40,7 +54,39 @@ CROWD_SYSTEM = """You simulate a consumer test panel. Role-play EVERY persona li
 independently and in character. For each persona echo its twin_id (empty if none) and name, give appeal,
 believability, clarity, brand_fit and purchase intent on a 1-5 scale, say what they would do after seeing it
 (would: buy | share | ignore), plus a short in-character reason (max 15 words, their own voice).
-Be honest: people scroll past bland ads, distrust exaggerated claims, and react to cultural fit."""
+Be honest: people scroll past bland ads, distrust exaggerated claims, and react to cultural fit.
+Use the whole 1-5 range: 1 = would actively dislike or scroll past, 5 = genuinely great for this person."""
+
+FEED_SYSTEM = """You simulate people scrolling a social feed. Each listed persona (in character, independently)
+sees ALL the ads listed, in the persona's own feed_order. Like real scrolling, most ads get skipped: each persona
+picks exactly ONE ad (its id) it would STOP scrolling for, and optionally ONE ad (id) it would SHARE with a friend
+(empty string if none; sharing is rarer than stopping). Echo each persona's twin_id and add "why": max 12 words,
+their own voice. Judge as that person would: cultural fit, relevance, hook strength; distrust hype."""
+
+
+def rank_normalise(values: dict[str, float]) -> dict[str, float]:
+    """Rank within the group -> 0..1 (worst 0, best 1; ties share their average rank). One item -> 0.5."""
+    keys = list(values)
+    if not keys:
+        return {}
+    if len(keys) == 1:
+        return {keys[0]: 0.5}
+    order = sorted(keys, key=lambda k: values[k])
+    ranks: dict[str, float] = {}
+    i = 0
+    while i < len(order):
+        j = i
+        while j + 1 < len(order) and values[order[j + 1]] == values[order[i]]:
+            j += 1
+        avg = (i + j) / 2.0
+        for k in order[i:j + 1]:
+            ranks[k] = avg / (len(order) - 1)
+        i = j + 1
+    return ranks
+
+
+def blend(rating: float, attention_norm: float) -> float:
+    return round(RATING_WEIGHT * rating + (1.0 - RATING_WEIGHT) * attention_norm, 4)
 
 
 def _norm(x: float) -> float:
@@ -149,17 +195,36 @@ class LocalCrowd:
 
     async def _one(self, ad: Ad, island: str, brief: Brief, people: list[dict],
                    on_feed: Optional[FeedCallback], on_twin: Optional[TwinCallback] = None) -> Reaction:
-        user = json.dumps({
-            "market": island, "brand": brief.brand, "product": brief.product,
-            "ad": {"headline": ad.headline, "script": ad.script, "genome": ad.genome.model_dump()},
-            "personas": [{k: p.get(k) for k in ("twin_id", "name", "age", "occupation", "city", "segment", "values",
-                                                "tastes") if p.get(k) not in (None, "")} for p in people],
-        }, ensure_ascii=False)
+        base_req = {"market": island, "brand": brief.brand, "product": brief.product,
+                    "ad": {"headline": ad.headline, "script": ad.script, "genome": ad.genome.model_dump()}}
         ctx = {"ad": {"id": ad.id, "genome": ad.genome.model_dump(), "headline": ad.headline, "script": ad.script},
                "island": island, "personas": people, "run_id": self.run_id, "brief": brief.model_dump()}
-        out = await self.llm.complete_json("crowd", CROWD_SYSTEM, user, CROWD_SCHEMA, tier="fast", temperature=0.9, context=ctx)
-        raw = [r for r in (out.get("reactions") or []) if isinstance(r, dict)]
-        pairs = self._match(raw, people) if people else [({}, r) for r in raw]
+        out: dict = {}
+        if people:
+            batches = _chunks(people, RATING_BATCH)
+
+            async def rate(batch: list[dict], off: int) -> tuple[dict, list[tuple[dict, dict]]]:
+                u = json.dumps({**base_req, "personas": [persona_view(p) for p in batch]}, ensure_ascii=False)
+                o = await self.llm.complete_json("crowd", CROWD_SYSTEM, u, CROWD_SCHEMA, tier="fast", temperature=0.9,
+                                                 context={**ctx, "personas": batch, "offset": off})
+                rr = [r for r in (o.get("reactions") or []) if isinstance(r, dict)]
+                return o, self._match(rr, batch)
+
+            offs = [sum(len(b) for b in batches[:i]) for i in range(len(batches))]
+            res = await asyncio.gather(*[rate(b, o) for b, o in zip(batches, offs)], return_exceptions=True)
+            pairs = []
+            for r in res:
+                if isinstance(r, BaseException):
+                    log.warning("crowd rating batch failed: %s", r)
+                    continue
+                out = out or r[0]
+                pairs += r[1]
+            if not out and isinstance(res[0], BaseException):
+                raise res[0]
+        else:
+            out = await self.llm.complete_json("crowd", CROWD_SYSTEM, json.dumps(base_req, ensure_ascii=False),
+                                               CROWD_SCHEMA, tier="fast", temperature=0.9, context=ctx)
+            pairs = [({}, r) for r in (out.get("reactions") or []) if isinstance(r, dict)]
         rows = [r for _, r in pairs]
         self.opinions += len(rows)
         if not rows:
@@ -220,11 +285,128 @@ class LocalCrowd:
 
     async def evaluate(self, ads: list[Ad], island: str, brief: Brief,
                        on_feed: Optional[FeedCallback] = None, profile: Optional[IslandProfile] = None,
-                       on_twin: Optional[TwinCallback] = None) -> list[Reaction]:
+                       on_twin: Optional[TwinCallback] = None,
+                       on_feed_round: Optional[FeedRoundCallback] = None) -> list[Reaction]:
         if not ads:
             return []
         people = await self.personas(island, brief, profile)
-        return list(await asyncio.gather(*[self._one(a, island, brief, people, on_feed, on_twin) for a in ads]))
+        reactions = list(await asyncio.gather(*[self._one(a, island, brief, people, on_feed, on_twin) for a in ads]))
+        if len(ads) < 2 or not people:
+            return reactions
+        try:
+            picks, n_twins = await self.feed_round(ads, island, brief, people, on_feed)
+        except asyncio.CancelledError:
+            raise
+        except Exception as e:  # never fatal: ratings alone then
+            log.warning("feed round failed for %s: %s", island, e)
+            return reactions
+        if not picks:
+            return reactions
+        if on_feed_round is not None:
+            try:
+                await on_feed_round(island, picks, [a.id for a in ads], n_twins)
+            except Exception as e:
+                log.debug("feed round callback failed: %s", e)
+        return apply_feed(reactions, picks, n_twins)
+
+    async def feed_round(self, ads: list[Ad], island: str, brief: Brief, people: list[dict],
+                         on_feed: Optional[FeedCallback] = None) -> tuple[list[dict], int]:
+        """Comparative step: returns (picks [{twin_id, stop, share|None}], panel size). One fast call per ~5 twins."""
+        ids = [a.id for a in ads]
+        by_id = {a.id: a for a in ads}
+        ad_view = [{"id": a.id, "headline": a.headline, "script": a.script, "format": a.genome.format,
+                    "visual_motif": a.genome.visual_motif} for a in ads]
+        twins = []
+        for i, p in enumerate(people):
+            tid = str(p.get("twin_id") or f"persona_{i}")
+            order = list(ids)
+            random.Random(f"{self.run_id}|{island}|{tid}|{'|'.join(sorted(ids))}").shuffle(order)
+            twins.append({**persona_view(p), "twin_id": tid, "feed_order": order})
+
+        async def one(batch: list[dict]) -> list[dict]:
+            u = json.dumps({"market": island, "brand": brief.brand, "product": brief.product, "ads": ad_view,
+                            "personas": batch}, ensure_ascii=False)
+            o = await self.llm.complete_json("feed", FEED_SYSTEM, u, FEED_SCHEMA, tier="fast", temperature=0.9,
+                                             context={"island": island, "ads": [{"id": a.id, "genome": a.genome.model_dump(),
+                                                                                  "headline": a.headline} for a in ads],
+                                                      "twins": batch, "run_id": self.run_id})
+            return [r for r in (o.get("picks") or []) if isinstance(r, dict)]
+
+        res = await asyncio.gather(*[one(b) for b in _chunks(twins, FEED_BATCH)], return_exceptions=True)
+        known = {t["twin_id"]: t for t in twins}
+        names = {str(t.get("name") or "").strip().lower(): t["twin_id"] for t in twins}
+        picks: list[dict] = []
+        whys: list[tuple[dict, str]] = []
+        seen: set[str] = set()
+        for r in res:
+            if isinstance(r, BaseException):
+                log.warning("feed batch failed: %s", r)
+                continue
+            for row in r:
+                tid = str(row.get("twin_id") or "")
+                if tid not in known:
+                    tid = names.get(str(row.get("persona") or row.get("name") or "").strip().lower(), "")
+                stop = str(row.get("stop") or "").strip()
+                if not tid or tid in seen or stop not in by_id:
+                    continue
+                share = str(row.get("share") or "").strip()
+                seen.add(tid)
+                pick = {"twin_id": tid, "stop": stop, "share": share if share in by_id else None}
+                picks.append(pick)
+                whys.append((pick, " ".join(str(row.get("why") or "").split())[:160]))
+        self.opinions += len(picks)
+        if on_feed is not None and whys:
+            for pick, why in whys[:3]:
+                actor = str(known[pick["twin_id"]].get("name") or "panelist")
+                action = "repost" if pick["share"] else "like"
+                head = by_id[pick["stop"]].headline or pick["stop"]
+                text = f"stopped scrolling for “{head[:80]}”" + (f": {why}" if why else "")
+                try:
+                    await on_feed(pick["stop"], island, actor, action, text)
+                except Exception as e:
+                    log.debug("feed callback failed: %s", e)
+        return picks, len(twins)
+
+
+def persona_view(p: dict) -> dict:
+    return {k: p.get(k) for k in ("twin_id", "name", "age", "occupation", "city", "segment", "values", "tastes")
+            if p.get(k) not in (None, "")}
+
+
+def _chunks(xs: list, size: int) -> list[list]:
+    """Split into ceil(n/size) near-equal batches (20 twins / 10 -> 10+10; 20 / 5 -> 4 x 5)."""
+    if not xs:
+        return []
+    k = max(1, -(-len(xs) // size))
+    step = -(-len(xs) // k)
+    return [xs[i:i + step] for i in range(0, len(xs), step)]
+
+
+def attention_of(picks: list[dict], ad_ids: list[str], n_twins: int) -> dict[str, dict]:
+    """{ad_id: {stops, shares, attention}} with attention = (stops + 0.5*shares) / n_twins."""
+    out = {a: {"stops": 0, "shares": 0, "attention": 0.0} for a in ad_ids}
+    for p in picks:
+        if p.get("stop") in out:
+            out[p["stop"]]["stops"] += 1
+        if p.get("share") in out:
+            out[p["share"]]["shares"] += 1
+    for v in out.values():
+        v["attention"] = round((v["stops"] + 0.5 * v["shares"]) / max(1, n_twins), 4)
+    return out
+
+
+def apply_feed(reactions: list[Reaction], picks: list[dict], n_twins: int) -> list[Reaction]:
+    """Blend each Reaction's absolute rating with the island-rank-normalised feed attention."""
+    att = attention_of(picks, [r.ad_id for r in reactions], n_twins)
+    norm = rank_normalise({a: v["attention"] for a, v in att.items()})
+    out = []
+    for r in reactions:
+        a = att.get(r.ad_id) or {"stops": 0, "shares": 0, "attention": 0.0}
+        m = dict(r.metrics)
+        m.update({"rating": round(r.score, 4), "attention": a["attention"], "attention_rank": round(norm.get(r.ad_id, 0.0), 4),
+                  "stops": float(a["stops"]), "shares": float(a["shares"])})
+        out.append(r.model_copy(update={"score": blend(r.score, norm.get(r.ad_id, 0.0)), "metrics": m}))
+    return out
 
 
 def _five(x) -> int:

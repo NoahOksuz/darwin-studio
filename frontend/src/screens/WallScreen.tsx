@@ -7,6 +7,23 @@ import { SOURCE_LABELS, primaryFitness } from '../types'
 import { dot2, numberWord } from '../components/dna'
 import { JevFallbackNotices, weightCaption } from '../components/jev'
 
+/** "Thirty bred. Six killed by predators, three outcompeted, twelve chosen to breed." (after selection_done) or
+ *  "Thirty bred. Six killed by predators, twenty-four awaiting the breeder's call." (before). */
+export function wallSummary(ads: { status: string; killed_by?: string | null }[], selected: boolean): string {
+  const w = (n: number) => numberWord(n).toLowerCase()
+  const preds = ads.filter((a) => typeof a.killed_by === 'string' && a.killed_by.startsWith('predator')).length
+  const culled = ads.filter((a) => a.killed_by === 'selection').length
+  const vetoed = ads.filter((a) => a.status === 'vetoed' || a.killed_by === 'human_veto').length
+  const living = ads.filter((a) => a.status === 'alive' || a.status === 'rescued').length
+  const parts: string[] = []
+  if (preds) parts.push(`${w(preds)} killed by predators`)
+  if (selected && culled) parts.push(`${w(culled)} outcompeted`)
+  if (vetoed) parts.push(`${w(vetoed)} vetoed`)
+  parts.push(selected ? `${w(living)} chosen to breed` : `${w(living)} awaiting the breeder's call`)
+  const rest = parts.join(', ')
+  return `${numberWord(ads.length)} bred. ${rest.charAt(0).toUpperCase()}${rest.slice(1)}.`
+}
+
 export function WallScreen() {
   const { state } = useRun()
   const [pinned, setPinned] = useState<number | null>(null)
@@ -28,7 +45,7 @@ export function WallScreen() {
             Generation {viewGen} · {gen?.status === 'committed' ? 'committed to the gene bank' : state.phase}
           </span>
           <h1 className="sentence">
-            {ads.length ? `${numberWord(ads.length)} ads on the wall. ${numberWord(ads.filter((a) => a.status === 'alive' || a.status === 'rescued').length)} still breathing.` : 'The wall is waiting for its first generation.'}
+            {ads.length ? wallSummary(ads, islands.length > 0 && islands.every((i) => !!state.selection[viewGen]?.[i])) : 'The wall is waiting for its first generation.'}
           </h1>
         </div>
         <span className="spacer" />

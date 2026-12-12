@@ -37,7 +37,8 @@ from backend.judges import jev as jev_judge
 from backend.models import (SOURCE_LABELS, Ad, AdStatus, Brief, Finding, IslandProfile, Reaction,
                             ResearchDossier, Run, crowd_fitness, ensemble_fitness)
 from backend.llm import REWRITE_SCHEMA
-from backend.operators import REWRITE_SYSTEM, make_child, select, tournament_size
+from backend.genebank.base import restrict_priors, same_idea
+from backend.operators import REWRITE_SYSTEM, fix_headline_bleed, make_child, norm_headline, select, tournament_size
 from backend.predators import MOCK_FALLBACK_TAG, screen
 from backend.seeding import island_findings, make_ad, seed_generation
 
@@ -64,6 +65,7 @@ class Evolution:
         self.reactions: dict[str, dict] = {}
         self.jev: dict[str, dict] = {}       # ad_id -> jev_scored data (Jev's verdict per ad)
         self.local_crowd = LocalCrowd(llm, run.id, self.settings.runs_dir)
+        self._foreign_heads: Optional[set[str]] = None  # headlines bred for other ideas (idea-bleed guard)
         self._mirofish: Any = None
         self._pending_cost = 0.0
         self._pending_item = ""
@@ -429,6 +431,7 @@ class Evolution:
                                         self.llm, run_id=self.run.id, generation=g, seed_material=material,
                                         research=self.run.research, insights=await self._insights(island),
                                         lessons=list(self.run.prior_lessons), cross_stats=self.cross_stats(island))
+            await self._guard_bleed(ads)
             ids = []
             for ad in ads:
                 await self.emit("ad_born", {"ad": ad.model_dump(mode="json")})
@@ -444,9 +447,72 @@ class Evolution:
         await self.emit("gen_seeded", {"generation": g, "ad_ids": ids, "count": len(ids)})
         await self.flush_cost("seeding")
 
-    async def _priors(self, island: str) -> dict:
+    def _scan_foreign_headlines(self) -> set[str]:
+        """Headlines bred for OTHER ideas: every events log in runs/ (ad_born of runs whose run_started idea differs)
+        plus the gene bank's memory shadow. Cheap: lines are filtered by substring before JSON parsing."""
+        idea = self.run.brief.idea
+        out: set[str] = set()
         try:
-            return await self.genebank.priors(island) or {}
+            for path in self.settings.runs_dir.glob("*/events.jsonl"):
+                if path.parent.name == self.run.id:
+                    continue
+                other, heads = None, []
+                with path.open(encoding="utf-8") as fh:
+                    for line in fh:
+                        if '"run_started"' in line and other is None:
+                            try:
+                                other = ((json.loads(line).get("data") or {}).get("run") or {}).get("brief", {}).get("idea")
+                            except Exception:
+                                other = ""
+                        elif '"ad_born"' in line:
+                            try:
+                                heads.append(((json.loads(line).get("data") or {}).get("ad") or {}).get("headline"))
+                            except Exception:
+                                pass
+                if not same_idea(other, idea):
+                    out.update(h for h in map(norm_headline, heads) if h)
+        except Exception as e:
+            log.warning("headline scan failed: %s", e)
+        try:
+            gb = getattr(self.genebank, "fallback", None) or self.genebank
+            data = getattr(gb, "data", None)
+            if isinstance(data, dict):
+                runs = data.get("runs") or {}
+                for a in list((data.get("ads") or {}).values()):
+                    if a.get("run_id") != self.run.id and not same_idea((runs.get(a.get("run_id")) or {}).get("idea"), idea):
+                        h = norm_headline(a.get("headline"))
+                        if h:
+                            out.add(h)
+        except Exception as e:
+            log.warning("gene bank headline scan failed: %s", e)
+        return out
+
+    async def _guard_bleed(self, ads: list[Ad]) -> None:
+        """No idea bleed: a newborn ad whose headline exactly matches one bred for a different idea gets its hook
+        mutated once (fresh LLM value) before it is born."""
+        if self._foreign_heads is None:
+            self._foreign_heads = await asyncio.to_thread(self._scan_foreign_headlines)
+        banned = self._foreign_heads
+        hits = [a for a in ads if norm_headline(a.headline) in banned]
+        if not hits:
+            return
+        res = await asyncio.gather(*[fix_headline_bleed(a, self.run.brief, self.llm, banned) for a in hits],
+                                   return_exceptions=True)
+        for a, r in zip(hits, res):
+            still = norm_headline(a.headline) in banned
+            await self.emit("log", {"level": "warn" if still else "info", "message": (
+                f"{a.id}: headline matched an ad from a different idea; "
+                + ("rewrite failed, kept" if still or r is not True else "hook mutated and copy rewritten"))})
+
+    async def _priors(self, island: str) -> dict:
+        """Gene-bank priors with NO idea bleed: idea-specific keys (hook, angle, claim, cta, visual_motif) only from
+        runs of THIS idea; emotion/format/audience_lens may come from any idea. A bank that cannot filter by idea
+        gets its idea-specific keys dropped."""
+        try:
+            try:
+                return await self.genebank.priors(island, idea=self.run.brief.idea) or {}
+            except TypeError:
+                return restrict_priors(await self.genebank.priors(island) or {}, None)
         except Exception as e:
             log.warning("priors failed: %s", e)
             return {}
@@ -592,6 +658,7 @@ class Evolution:
                     new.append(r)
                 else:
                     log.warning("child failed: %s", r)
+        await self._guard_bleed(new[:pop])
         ids = []
         for ad in new[:pop]:
             await self.emit("ad_born", {"ad": ad.model_dump(mode="json")})
@@ -704,8 +771,13 @@ class Evolution:
         if missing:
             if reactions:
                 note = (note + "; " if note else "") + f"{len(missing)} ads scored by local panel"
+            async def feed_round(isl: str, picks: list, ad_ids: list, n_twins: int) -> None:
+                await self.emit("feed_round", {"island": isl, "generation": g, "picks": picks,
+                                               "ad_ids": ad_ids, "n_twins": n_twins})
+
             reactions += await self.local_crowd.evaluate(missing, island, self.run.brief, self._feed,
-                                                         profile=self._profile(island), on_twin=self._twin_reacted)
+                                                         profile=self._profile(island), on_twin=self._twin_reacted,
+                                                         on_feed_round=feed_round)
         for r in reactions:
             if r.ad_id not in self.run.ads:
                 continue

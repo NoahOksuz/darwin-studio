@@ -36,7 +36,7 @@ from typing import Any, Iterable, Optional
 
 from backend.genebank.base import (CROWD_VS_JEV_CYPHER, VERDICTS_PER_GRAPH, verdict_row, CROSS_IDEA_GENES_CYPHER, CROSS_IDEA_STATS_CYPHER, INSIGHTS_BY_ISLAND_CYPHER,
                                    LESSONS_BY_ISLAND_CYPHER, PRIOR_INSIGHTS_CYPHER, PRIOR_LESSONS_CYPHER,
-                                   TRANSFER_KEYS, TWIN_MEMORY_CYPHER, TWINS_CYPHER, WINNING_INSIGHTS_CYPHER,
+                                   TRANSFER_KEYS, TWIN_MEMORY_CYPHER, TWINS_CYPHER, IDEA_KEYS, restrict_priors, WINNING_INSIGHTS_CYPHER,
                                    cross_stats_from_rows, graph_label, graph_payload, graph_props, pick_reacted,
                                    rank_lessons, rank_twins, twin_from_row)
 from backend.models import GENE_KEYS, RESEARCH_PROVIDER_LABELS, SOURCE_LABELS, Brief, Event, Lesson, Run, Twin
@@ -1573,17 +1573,46 @@ class TuringGeneBank:
         "RETURN g.key AS key, g.value AS value, count(a) AS n, "
         "sum(CASE WHEN a.fate IN $wins THEN 1 ELSE 0 END) AS wins"
     )
+    # idea-specific keys: only ads of runs that explored the same idea (Ad.idea = the run's idea text)
+    IDEA_PRIORS_CYPHER = (
+        "MATCH (a:Ad)-[:HAS_GENE]->(g:Gene) WHERE a.island = $island AND a.fate IN $decided "
+        "AND g.key IN $keys AND a.idea = $idea "
+        "RETURN g.key AS key, g.value AS value, count(a) AS n, "
+        "sum(CASE WHEN a.fate IN $wins THEN 1 ELSE 0 END) AS wins"
+    )
     AUD_FILTER = (" AND EXISTS {{ MATCH (a)-[:HAS_GENE]->(al:Gene) WHERE al.key = 'audience_lens' "
                   "AND toLower(al.value) CONTAINS $aud }}")
 
-    async def priors(self, island: str, audience: Optional[str] = None, limit: int = 8) -> dict[str, list[dict]]:
+    async def priors(self, island: str, audience: Optional[str] = None, limit: int = 8,
+                     idea: Optional[str] = None) -> dict[str, list[dict]]:
         try:
-            return await asyncio.to_thread(self._priors_sync, island, audience, limit)
+            out = await asyncio.to_thread(self._priors_sync, island, audience, limit)
+            if idea is None:
+                return out
+            return restrict_priors(out, await asyncio.to_thread(self._idea_priors_sync, island, idea, limit))
         except Exception as e:
             if self.strict:  # ResilientGeneBank wants the exception to fall back to memory
                 raise
             log.warning("genebank(turingdb): priors failed: %s", e)
             return {}
+
+    def _idea_priors_sync(self, island: str, idea: str, limit: int) -> dict[str, list[dict]]:
+        text = _s(idea).strip()[:500]
+        if not text:
+            return {}
+        rows, _ = self._read(self.IDEA_PRIORS_CYPHER, {"island": island, "decided": DECIDED_FATES, "wins": WIN_FATES,
+                                                       "keys": IDEA_KEYS, "idea": text})
+        out: dict[str, list[dict]] = {}
+        for r in rows:
+            n = _i(r.get("n"), 0)
+            if r.get("key") not in IDEA_KEYS or n <= 0:
+                continue
+            out.setdefault(r["key"], []).append(
+                {"value": r.get("value") or "", "win_rate": round(_f(r.get("wins")) / n, 4), "n": n})
+        for k in out:
+            out[k].sort(key=lambda x: (-x["win_rate"], -x["n"], x["value"]))
+            out[k] = out[k][: max(1, int(limit))]
+        return out
 
     def _priors_sync(self, island: str, audience: Optional[str], limit: int) -> dict[str, list[dict]]:
         params = {"island": island, "decided": DECIDED_FATES, "wins": WIN_FATES}

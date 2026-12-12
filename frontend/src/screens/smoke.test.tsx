@@ -5,7 +5,7 @@ import fixture from '../dev/fixture.jsonl?raw'
 import type { Event } from '../types'
 import { reduceAll } from '../state/reducer'
 import { RunContext, type RunCtx } from '../state/context'
-import { WallScreen } from './WallScreen'
+import { WallScreen, wallSummary } from './WallScreen'
 import { ResearchScreen } from './ResearchScreen'
 import { TreeScreen } from './TreeScreen'
 import { IslandsScreen } from './IslandsScreen'
@@ -89,5 +89,17 @@ describe('screens render from fixture state', () => {
     for (const t of NODE_TYPES) expect(g.nodes.some((n) => n.type === t)).toBe(true)
     for (const e of g.edges) expect(ids.has(e.source) && ids.has(e.target)).toBe(true)
     expect(g.nodes.length).toBeGreaterThan(100)
+  })
+})
+
+describe('wall headline (per-generation summary)', () => {
+  const mk = (n: number, status: string, killed_by: string | null = null) => Array.from({ length: n }, () => ({ status, killed_by }))
+  it('before selection: awaiting the breeder', () => {
+    const ads = [...mk(6, 'dead', 'predator_truth'), ...mk(24, 'alive')]
+    expect(wallSummary(ads, false)).toBe("30 bred. Six killed by predators, 24 awaiting the breeder's call.")
+  })
+  it('after selection: outcompeted + chosen', () => {
+    const ads = [...mk(4, 'dead', 'predator_brand'), ...mk(2, 'dead', 'predator_truth'), ...mk(12, 'dead', 'selection'), ...mk(11, 'alive'), ...mk(1, 'rescued')]
+    expect(wallSummary(ads, true)).toBe('30 bred. Six killed by predators, twelve outcompeted, twelve chosen to breed.')
   })
 })

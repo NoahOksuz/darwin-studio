@@ -252,6 +252,24 @@ describe('persistent crowd twins (CONTRACT §10 v4)', () => {
     expect(s.twinReactions.twin_c).toBeUndefined()
   })
 
+  it('feed_round fills per-ad attention (stops + 0.5*shares) / twins', () => {
+    const s = reduceAll([
+      mk(0, 'run_started', { run: { id: 'run_t' } }),
+      mk(1, 'feed_round', {
+        island: 'UK', generation: 1, ad_ids: ['ad_1', 'ad_2', 'ad_3'], n_twins: 4,
+        picks: [
+          { twin_id: 't1', stop: 'ad_1', share: 'ad_1' },
+          { twin_id: 't2', stop: 'ad_1', share: null },
+          { twin_id: 't3', stop: 'ad_2', share: null },
+          { twin_id: 't4', stop: 'ad_1', share: 'ad_2' },
+        ],
+      }),
+    ])
+    expect(s.attention.ad_1).toMatchObject({ stops: 3, shares: 1, attention: 3.5 / 4, island: 'UK', generation: 1, seq: 1 })
+    expect(s.attention.ad_2).toMatchObject({ stops: 1, shares: 1, attention: 1.5 / 4 })
+    expect(s.attention.ad_3).toMatchObject({ stops: 0, shares: 0, attention: 0 })
+  })
+
   it('keeps jev_fallback logs flagged with their island', () => {
     const s = reduceAll([
       mk(0, 'run_started', { run: { id: 'run_t' } }),

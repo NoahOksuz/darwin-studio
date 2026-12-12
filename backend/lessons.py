@@ -56,6 +56,9 @@ Rules:
 - polarity "works" (do more of this) or "fails" (avoid this).
 - text: at most 30 words, idea-agnostic where possible: talk about tone, format, framing, audience, claims, not
   this product (e.g. "Japan: quiet seasonal ritual framing outscored hype-heavy energy").
+- Keep lessons ABSTRACT: never quote ad copy (no headlines, hooks, slogans, CTAs or claims in quotes or verbatim,
+  e.g. not "'rerun our numbers yourself' ads won" but "inviting readers to verify the numbers themselves won"),
+  because later runs are about different products and must not copy this run's copy.
 - gene_key: one of emotion, format, audience_lens, hook, angle, cta, claim, visual_motif if the lesson is about
   one gene, else ""; gene_value: the value (as in the evidence) or "".
 - evidence_ad_ids: 1-8 ad ids from the evidence that support the lesson (only ids that appear in it).

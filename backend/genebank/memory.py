@@ -22,6 +22,7 @@ from typing import Any, Optional
 from backend.config import get_settings
 from backend.genebank.base import (CROSS_IDEA_GENES_CYPHER, CROWD_VS_JEV_CYPHER, VERDICTS_PER_GRAPH, verdict_row, INSIGHTS_BY_ISLAND_CYPHER, LESSONS_BY_ISLAND_CYPHER,
                                    TRANSFER_KEYS, TWIN_MEMORY_CYPHER, WINNING_INSIGHTS_CYPHER, cross_stats_from_rows,
+                                   IDEA_KEYS, restrict_priors, same_idea,
                                    graph_label, graph_payload, graph_props, norm_gene_value, pick_reacted,
                                    rank_lessons, rank_twins, twin_from_row)
 from backend.models import GENE_KEYS, Brief, Event, Lesson, Run, Twin
@@ -728,7 +729,31 @@ class MemoryGeneBank:
         await self.asave()
         return cid
 
-    async def priors(self, island: str, audience: Optional[str] = None, limit: int = 8) -> dict[str, list[dict]]:
+    async def priors(self, island: str, audience: Optional[str] = None, limit: int = 8,
+                     idea: Optional[str] = None) -> dict[str, list[dict]]:
+        out = self._priors_all(island, limit)
+        if idea is None:
+            return out
+        runs = self.data.get("runs") or {}
+        counts: dict[str, dict[str, list[int]]] = {}
+        for ad in self.data["ads"].values():
+            if ad.get("island") != island or ad.get("fate") not in ("win", "loss"):
+                continue
+            if not same_idea((runs.get(ad.get("run_id")) or {}).get("idea"), idea):
+                continue
+            for gk in IDEA_KEYS:
+                v = (ad.get("genome") or {}).get(gk)
+                if v:
+                    c = counts.setdefault(gk, {}).setdefault(v, [0, 0])
+                    c[0 if ad["fate"] == "win" else 1] += 1
+        mine: dict[str, list[dict]] = {}
+        for gk, values in counts.items():
+            rows = [{"value": v, "win_rate": round((w + 1) / (w + l + 2), 4), "n": w + l} for v, (w, l) in values.items()]
+            rows.sort(key=lambda r: (-r["win_rate"], -r["n"], r["value"]))
+            mine[gk] = rows[:limit]
+        return restrict_priors(out, mine)
+
+    def _priors_all(self, island: str, limit: int) -> dict[str, list[dict]]:
         out: dict[str, list[dict]] = {}
         for gk, values in (self.data["genes"].get(island) or {}).items():
             rows = []

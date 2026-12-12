@@ -173,6 +173,9 @@ export interface RunState {
   twinVotes: Record<string, { buy: number; share: number; ignore: number }>
   /** per twin: its reactions in this run (twin_reacted), twin id -> reactions */
   twinReactions: Record<string, TwinReaction[]>
+  /** CONTRACT §12 (UI-only): feed-round attention per ad (feed_round): stops, shares,
+   *  attention = (stops + 0.5*shares) / twins, plus where it was measured */
+  attention: Record<string, { stops: number; shares: number; attention: number; island: string; generation: number; seq: number }>
   /** CONTRACT §11: Jev's research-gate verdict (jev_feasibility) — mirrors Run.jev_feasibility */
   jev_feasibility: JevFeasibility | null
   /** CONTRACT §11 (UI-only): Jev's per-ad verdicts (jev_scored), ad id -> verdict */
@@ -224,6 +227,7 @@ export function initialState(runId = ''): RunState {
     twins: {},
     crowdInfo: {},
     twinVotes: {},
+    attention: {},
     twinReactions: {},
     jev_feasibility: null,
     jev: {},
@@ -373,6 +377,25 @@ export function reduce(prev: RunState, ev: Event): RunState {
         twinVotes: { ...s.twinVotes, [adId]: { ...cur, [w]: cur[w as 'buy' | 'share' | 'ignore'] + 1 } },
         twinReactions: tid ? { ...s.twinReactions, [tid]: [...(s.twinReactions[tid] ?? []), tr] } : s.twinReactions,
       }
+      break
+    }
+    case 'feed_round': {
+      const picks = (Array.isArray(d.picks) ? d.picks : []) as { stop?: unknown; share?: unknown }[]
+      const ids = (Array.isArray(d.ad_ids) ? d.ad_ids : []).map(String)
+      const n = Number(d.n_twins ?? 0) || picks.length || 1
+      const island = String(d.island ?? '')
+      const generation = Number(d.generation ?? 0)
+      const cnt: Record<string, { stops: number; shares: number }> = {}
+      for (const id of ids) cnt[id] = { stops: 0, shares: 0 }
+      for (const p of picks) {
+        if (p && typeof p.stop === 'string' && p.stop) (cnt[p.stop] ??= { stops: 0, shares: 0 }).stops += 1
+        if (p && typeof p.share === 'string' && p.share) (cnt[p.share] ??= { stops: 0, shares: 0 }).shares += 1
+      }
+      const attention = { ...s.attention }
+      for (const [id, c] of Object.entries(cnt)) {
+        attention[id] = { ...c, attention: (c.stops + 0.5 * c.shares) / n, island, generation, seq: ev.seq }
+      }
+      s = { ...s, attention }
       break
     }
     // ---------------------------------------------------------------- Jev, independent judge agent (CONTRACT §11)
