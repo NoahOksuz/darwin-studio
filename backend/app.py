@@ -211,7 +211,7 @@ async def health() -> dict:
 
 @app.get("/api/defaults")
 async def defaults() -> dict:
-    b = Brief()
+    b = Brief(islands=["UK", "US"])  # demo default: two markets (Japan stays available in the form)
     return {"idea": b.idea, "brief": b.model_dump(mode="json"), "settings": BreederSettings().model_dump(mode="json")}
 
 

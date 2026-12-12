@@ -761,7 +761,7 @@ class RunManager:
                 from backend.render.video_ad import winner_video_enabled
 
                 if fal_available() and winner_video_enabled():
-                    self.start_winner_video(run_id, winner_id)
+                    self.start_winner_chain(run_id, winner_id)
             except Exception as e:  # never block the finish
                 log.warning("winner video not started: %s", e)
         return winner_id
@@ -777,6 +777,33 @@ class RunManager:
     def winner_video_running(self, run_id: str) -> bool:
         t = self._video_tasks.get(run_id)
         return t is not None and not t.done()
+
+    def start_winner_chain(self, run_id: str, ad_id: str) -> bool:
+        """Finish -> 10 scripts (twins + Jev pick one, ElevenLabs voice) -> 20 s video from the chosen script.
+        If the scripts step fails, the video is still made from its own storyboard."""
+        if self.winner_video_running(run_id):
+            return False
+
+        async def chain() -> None:
+            from backend import scripts_gen
+
+            run = self._ensure(run_id)
+            run_dir = get_settings().runs_dir / run_id
+
+            async def emit(t: str, data: dict) -> Any:
+                return await self._emit(run_id, t, data)
+
+            entry = (getattr(run, "scripts", None) or {}).get(ad_id)
+            if entry is None or not entry.selected:
+                try:
+                    await scripts_gen.run_pipeline(run, self.llm, emit, run_dir, ad_id=ad_id,
+                                                   events=list(self.logs[run_id].events))
+                except Exception as e:  # noqa: BLE001 - fall back to the storyboard video
+                    log.warning("winner scripts failed for %s: %s", run_id, e)
+            await self._winner_video(run_id, ad_id)
+
+        self._video_tasks[run_id] = asyncio.create_task(chain(), name=f"winner-chain-{run_id}")
+        return True
 
     def start_winner_video(self, run_id: str, ad_id: str, force: bool = False, use_script: bool = True) -> bool:
         """Launch the 20 s ad render in the background (False if one is already running for this run).

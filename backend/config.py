@@ -137,7 +137,7 @@ def load_settings() -> Settings:
         mirofish_url=_env("MIROFISH_URL") or None,
         mirofish_timeout_s=_float("MIROFISH_TIMEOUT_S", 240.0),
         fal_key_present=bool(secret("FAL_KEY") or (secret("FAL_KEY_ID") and secret("FAL_KEY_SECRET"))),
-        fal_budget_usd=_float("FAL_BUDGET_USD", 5.0),
+        fal_budget_usd=_float("FAL_BUDGET_USD", 50.0),
         firecrawl_key_present=bool(secret("FIRECRAWL_API_KEY")),
         eleven_key_present=bool(secret("ELEVEN_KEY") or secret("ELEVENLABS_API_KEY")),
         llm_budget_usd=max(0.0, _float("LLM_BUDGET_USD", 10.0)),

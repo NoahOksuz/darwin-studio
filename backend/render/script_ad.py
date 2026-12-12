@@ -87,7 +87,7 @@ def estimate_script_ad_cost(n_scenes: int, need_voice: bool = False, vo_chars: i
     vid = va.I2V_PRICES.get(va.i2v_model(), 0.30)
     n = max(1, n_scenes)
     items = {
-        f"key images ({n} x gemini-25-flash-image)": round(n * va.PRICE_IMAGE, 4),
+        "key images (hero + gemini edits)": round(va.PRICE_HERO + (n - 1) * va.PRICE_IMAGE, 4),
         f"animation ({n} x 6 s {va.i2v_model().replace('fal-ai/', '')})": round(n * vid, 4),
         f"music bed ({va.music_model().replace('fal-ai/', '')})": va.MUSIC_PRICES.get(va.music_model(), 0.20),
     }
@@ -344,11 +344,12 @@ async def render_script_ad(ad: Ad, brief: Brief, run_dir: Path, script: Any, voi
                       "light and colour grade), create a NEW frame with a different composition: " + prompt)
             model, args = va.EDIT_MODEL, {"prompt": prompt, "image_urls": [ref_url], "aspect_ratio": "16:9",
                                           "num_images": 1, "output_format": "png"}
+        price = va.PRICE_IMAGE
+        if ref_url:
+            res = await va._fal_call(run_dir, model, args, va.PRICE_IMAGE,
+                                     f"ad20 {ad.id} {script.id} scene{i + 1} image", va.IMAGE_TIMEOUT_S)
         else:
-            model, args = va.IMAGE_MODEL, {"prompt": prompt, "aspect_ratio": "16:9", "num_images": 1,
-                                           "output_format": "png"}
-        res = await va._fal_call(run_dir, model, args, va.PRICE_IMAGE, f"ad20 {ad.id} {script.id} scene{i + 1} image",
-                                 va.IMAGE_TIMEOUT_S)
+            res, model, price = await va.hero_image_call(run_dir, prompt, f"ad20 {ad.id} {script.id} scene{i + 1} image")
         img = (res.get("images") or [None])[0]
         if not img or not img.get("url"):
             raise RuntimeError("fal returned no image")
@@ -358,7 +359,7 @@ async def render_script_ad(ad: Ad, brief: Brief, run_dir: Path, script: Any, voi
             raise RuntimeError("image download failed")
         meta_p.write_text(json.dumps({"url": img["url"], "model": model, "prompt": prompt}, ensure_ascii=False))
         used.append(model)
-        return img_p, img["url"], va.PRICE_IMAGE
+        return img_p, img["url"], price
 
     async def animate(i: int, img_p: Path, img_url: Optional[str]) -> tuple[Path, bool, float]:
         clip = work / f"scene{i + 1}.mp4"

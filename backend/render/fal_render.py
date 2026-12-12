@@ -30,7 +30,7 @@ log = logging.getLogger(__name__)
 DEFAULT_IMAGE_MODEL = "fal-ai/flux/schnell"  # cheapest (~$0.003/image); FAL_IMAGE_MODEL=fal-ai/gemini-25-flash-image for quality
 DEFAULT_EDIT_MODEL = "fal-ai/gemini-25-flash-image/edit"
 DEFAULT_VIDEO_MODEL = "fal-ai/minimax/hailuo-02-fast/image-to-video"
-DEFAULT_BUDGET_USD = 5.0
+DEFAULT_BUDGET_USD = 50.0  # cumulative safety net; per-render confirm above $5 lives in app.py
 IMAGE_TIMEOUT_S = 120
 VIDEO_TIMEOUT_S = 600
 VIDEO_DURATION_S = "6"  # string enum per research note

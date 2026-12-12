@@ -139,7 +139,7 @@ def test_render_winner_ad_end_to_end_and_cache(tmp_path, fake_fal):
     assert kinds["video"]["codec_name"] == "h264" and kinds["video"]["pix_fmt"] == "yuv420p"
     assert kinds["audio"]["codec_name"] == "aac"
     models = [m for m, _ in fake_fal.calls]
-    assert models.count(video_ad.IMAGE_MODEL) == 1 and models.count(video_ad.EDIT_MODEL) == 2
+    assert models.count(video_ad.HERO_IMAGE_MODEL) == 1 and models.count(video_ad.EDIT_MODEL) == 2
     assert models.count(video_ad.i2v_model()) == 3
     assert video_ad.TTS_MODEL in models and video_ad.MUSIC_MODEL in models
     for m, args in fake_fal.calls:
@@ -171,7 +171,7 @@ def test_failed_animation_falls_back_to_still(tmp_path, fake_fal):
     assert abs(video_ad.probe_duration(tmp_path / "run_v" / "assets" / "ad_vid02_ad20.mp4") - 20.0) < 0.15
     # video reservations refunded: only images + audio are billed
     spent = json.loads((tmp_path / "fal_spend.json").read_text())["total_usd"]
-    assert spent == pytest.approx(asset.cost_usd, abs=1e-6) and spent < 0.4
+    assert spent == pytest.approx(asset.cost_usd, abs=1e-6) and spent < 0.6
 
 
 @pytest.mark.skipif(not HAS_FFMPEG, reason="ffmpeg not installed")
@@ -344,7 +344,7 @@ def test_render_from_selected_script(tmp_path, fake_fal, monkeypatch):
                              capture_output=True, text=True).stdout
     assert {s["codec_type"] for s in json.loads(streams)["streams"]} == {"video", "audio"}
     models = [m for m, _ in fake_fal.calls]
-    assert models.count(video_ad.IMAGE_MODEL) == 1 and models.count(video_ad.EDIT_MODEL) == 3  # 4 scenes
+    assert models.count(video_ad.HERO_IMAGE_MODEL) == 1 and models.count(video_ad.EDIT_MODEL) == 3  # 4 scenes
     assert models.count(video_ad.i2v_model()) == 4 and video_ad.TTS_MODEL not in models    # voice reused
     motions = [a["prompt"] for m, a in fake_fal.calls if "image-to-video" in m]
     assert any(p.startswith("rack focus") for p in motions)
@@ -375,7 +375,7 @@ def test_script_scenes_normalised_and_estimate():
     sc = script_ad.normalize_scenes(_script())
     assert [(s["start"], s["end"]) for s in sc] == [(0, 4), (4, 9), (9, 16.5), (16.5, 20)]
     est = script_ad.estimate_script_ad_cost(4)
-    assert est["fal_usd"] == pytest.approx(4 * video_ad.PRICE_IMAGE + 4 * video_ad.I2V_PRICES[video_ad.i2v_model()]
+    assert est["fal_usd"] == pytest.approx(video_ad.PRICE_HERO + 3 * video_ad.PRICE_IMAGE + 4 * video_ad.I2V_PRICES[video_ad.i2v_model()]
                                            + video_ad.MUSIC_PRICES[video_ad.music_model()], abs=1e-3)
 
 

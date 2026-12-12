@@ -592,7 +592,7 @@ export const DEFAULT_BRIEF: Brief = {
   brand_rules: ['Tone is warm and local', 'No health claims', 'No discount or price-promotion language'],
   banned_claims: ['health benefits', 'boosts immunity', 'cheapest', '% off', 'free'],
   locked_genes: {},
-  islands: ['UK', 'Japan', 'US'],
+  islands: ['UK', 'US'],
   population_per_island: 10,
   generations: 3,
   product_image_url: null,

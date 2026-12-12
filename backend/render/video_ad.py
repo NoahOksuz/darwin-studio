@@ -53,6 +53,25 @@ MUSIC_PRICES = {"fal-ai/stable-audio-25/text-to-audio": 0.20, "fal-ai/lyria2": 0
 
 # USD, from each model's llms.txt (2026-12-12)
 PRICE_IMAGE = 0.0398
+# The first ("hero") key frame sets the whole campaign's look: use a top image model for it
+# (fal-ai/nano-banana-pro, $0.15/image at 1K/2K per its llms.txt, 2026-12-12); later frames are cheap edits of it.
+HERO_IMAGE_MODEL = os.getenv("WINNER_HERO_IMAGE_MODEL") or "fal-ai/nano-banana-pro"
+PRICE_HERO = 0.15 if "nano-banana-pro" in HERO_IMAGE_MODEL else PRICE_IMAGE
+
+
+async def hero_image_call(run_dir, prompt: str, label: str):
+    """Hero key frame with the quality model; falls back to the cheap image model if it fails. -> (res, model, price)"""
+    try:
+        args = {"prompt": prompt, "aspect_ratio": "16:9", "num_images": 1, "output_format": "png"}
+        if "nano-banana-pro" in HERO_IMAGE_MODEL:
+            args["resolution"] = "2K"
+        res = await _fal_call(run_dir, HERO_IMAGE_MODEL, args, PRICE_HERO, label + " (hero)", IMAGE_TIMEOUT_S)
+        return res, HERO_IMAGE_MODEL, PRICE_HERO
+    except Exception as e:  # noqa: BLE001 - demo-safe fallback
+        log.warning("hero image model failed (%s); falling back to %s", type(e).__name__, IMAGE_MODEL)
+        res = await _fal_call(run_dir, IMAGE_MODEL, {"prompt": prompt, "aspect_ratio": "16:9", "num_images": 1,
+                                                     "output_format": "png"}, PRICE_IMAGE, label, IMAGE_TIMEOUT_S)
+        return res, IMAGE_MODEL, PRICE_IMAGE
 I2V_PRICES = {  # per 6 s clip
     "fal-ai/minimax/hailuo-2.3/standard/image-to-video": 0.28,
     "fal-ai/minimax/hailuo-2.3-fast/standard/image-to-video": 0.19,
@@ -106,14 +125,14 @@ def music_model() -> str:
 
 
 def winner_video_enabled() -> bool:
-    return (os.getenv("WINNER_VIDEO") or "0").strip().lower() not in ("0", "false", "no", "off")
+    return (os.getenv("WINNER_VIDEO") or "1").strip().lower() not in ("0", "false", "no", "off")
 
 
 def estimate_winner_ad_cost(vo_chars: int = 320) -> dict:
     """Breakdown of the expected spend for one 20 s ad (fal + the storyboard LLM call)."""
     vid = I2V_PRICES.get(i2v_model(), 0.30)
     items = {
-        "key images (3 x gemini-25-flash-image)": round(3 * PRICE_IMAGE, 4),
+        "key images (hero + 2 gemini edits)": round(PRICE_HERO + 2 * PRICE_IMAGE, 4),
         f"animation (3 x 6 s {i2v_model().split('/')[-3] if i2v_model().count('/') >= 3 else i2v_model()})": round(3 * vid, 4),
         "voice-over (elevenlabs multilingual-v2)": round(max(vo_chars, 1) / 1000 * PRICE_TTS_PER_1K_CHARS, 4),
         f"music bed ({music_model().replace('fal-ai/', '')})": MUSIC_PRICES.get(music_model(), 0.20),
@@ -779,10 +798,12 @@ async def _render_locked(ad: Ad, brief: Brief, run_dir: Path, llm: Any, emit: Op
                       "light and colour grade), create a NEW frame with a different composition: " + prompt)
             model, args = EDIT_MODEL, {"prompt": prompt, "image_urls": [ref_url], "aspect_ratio": "16:9",
                                        "num_images": 1, "output_format": "png"}
+        if ref_url:
+            res = await _fal_call(run_dir, model, args, PRICE_IMAGE, f"ad20 {ad.id} shot{i + 1} image", IMAGE_TIMEOUT_S)
+            nonlocal_cost += PRICE_IMAGE
         else:
-            model, args = IMAGE_MODEL, {"prompt": prompt, "aspect_ratio": "16:9", "num_images": 1, "output_format": "png"}
-        res = await _fal_call(run_dir, model, args, PRICE_IMAGE, f"ad20 {ad.id} shot{i + 1} image", IMAGE_TIMEOUT_S)
-        nonlocal_cost += PRICE_IMAGE
+            res, model, price = await hero_image_call(run_dir, prompt, f"ad20 {ad.id} shot{i + 1} image")
+            nonlocal_cost += price
         img = (res.get("images") or [None])[0]
         if not img or not img.get("url"):
             raise RuntimeError("fal returned no image")
