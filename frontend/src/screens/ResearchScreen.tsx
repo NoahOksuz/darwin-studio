@@ -4,20 +4,20 @@ import { useRun, type BriefDraft } from '../state/context'
 import { competitorKey, islandsOf, type ResearchQuery } from '../state/reducer'
 import { RESEARCH_CATEGORIES, type Competitor, type Finding, type Source } from '../types'
 import { ISLAND_SUBTITLE, fmtUsd, islandColor } from '../theme'
-import { ProviderBadge, domainOf } from '../components/bits'
+import { LessonCard, ProviderBadge, domainOf } from '../components/bits'
 import { useAction } from '../components/useAction'
 
 export const CATEGORY_COLOR: Record<string, string> = {
-  demographics: '#7fc8d8',
-  competitors: '#ef9a6c',
-  seasonal: '#a8d47f',
-  culture: '#c99bea',
-  channels: '#e3b95a',
-  regulation: '#ef6f6c',
+  demographics: '#2F8FB0',
+  competitors: '#D9663A',
+  seasonal: '#4E9A3A',
+  culture: '#9A5BD6',
+  channels: '#C48416',
+  regulation: '#D04563',
 }
 
 export function CategoryChip({ category }: { category: string }) {
-  const c = CATEGORY_COLOR[category] ?? '#a89f8c'
+  const c = CATEGORY_COLOR[category] ?? '#8A839C'
   return (
     <span className="cat-chip" style={{ color: c, borderColor: c + '88' }}>
       {category}
@@ -169,7 +169,7 @@ function ProfileCard({ island }: { island: string }) {
   const p = state.research?.islands?.[island]
   if (!p) return null
   return (
-    <div className="profile-card arrive" style={{ borderColor: islandColor(island) + '88' }}>
+    <div className="profile-card arrive" style={{ borderTopColor: islandColor(island) }}>
       <div className="caps" style={{ color: islandColor(island) }}>
         Island profile
       </div>
@@ -283,10 +283,15 @@ export function ResearchScreen() {
   if (!r && ui.startedSeq < 0) {
     if (state.eventCount === 0) return <div className="empty">Waiting for the first event…</div>
     return (
-      <div className="empty">
-        This run has no research phase (it was started from a hand-written brief).
-        <div className="small" style={{ marginTop: '0.6rem' }}>
-          Idea: {state.brief.idea || '—'} · Product: {state.brief.product}
+      <div className="research col" style={{ gap: '1rem' }}>
+        <PriorLessonsPanel />
+        <div className="empty">
+          {state.prior_lessons.length > 0 && state.status !== 'finished'
+            ? 'Research is about to start — informed by what earlier runs taught the studio.'
+            : 'This run has no research phase (it was started from a hand-written brief).'}
+          <div className="small" style={{ marginTop: '0.6rem' }}>
+            Idea: {state.brief.idea || '—'} · Product: {state.brief.product}
+          </div>
         </div>
       </div>
     )
@@ -297,8 +302,10 @@ export function ResearchScreen() {
 
   return (
     <div className="research col" style={{ gap: '1rem' }}>
+      <h1 className="sentence">The agents read the market before breeding a single ad.</h1>
+      <PriorLessonsPanel />
       <div className="research-head">
-        <div className="caps muted">The idea</div>
+        <div className="mono-meta">The idea</div>
         <div className="idea-quote">“{r?.idea || state.brief.idea}”</div>
         <div className="row wrap" style={{ gap: '0.6rem', marginTop: '0.5rem' }}>
           <ProviderBadge provider={prov} />
@@ -352,8 +359,8 @@ export function ResearchScreen() {
           const doneN = qs.filter((q) => q.status === 'done' || q.status === 'failed').length
           return (
             <div key={isl} className="research-col">
-              <div className="island-head" style={{ borderColor: c }}>
-                <h2 style={{ color: c }}>{isl}</h2>
+              <div className="island-head" style={{ ['--ic' as string]: c }}>
+                <h2>{isl}</h2>
                 <span className="small faint serif" style={{ fontStyle: 'italic' }}>
                   {ISLAND_SUBTITLE[isl] ?? 'market'}
                 </span>
@@ -387,6 +394,39 @@ export function ResearchScreen() {
       )}
       <div className="tiny faint">
         Web snippets are untrusted data: shown for reference only, passed to the LLM inside delimited data blocks with instructions inside ignored.
+      </div>
+    </div>
+  )
+}
+
+/** CONTRACT §9: lessons from OTHER runs loaded from the gene bank before research/seeding. */
+export function PriorLessonsPanel() {
+  const { state } = useRun()
+  const ls = state.prior_lessons
+  if (!ls.length) return null
+  const info = state.priorLessonsInfo
+  const ideas = new Set(ls.map((l) => l.idea).filter(Boolean)).size
+  return (
+    <div className="panel prior-lessons col" style={{ gap: '0.6rem' }}>
+      <div className="row wrap" style={{ alignItems: 'baseline' }}>
+        <h2 style={{ fontSize: '1.5rem' }}>🧬 Learned from earlier runs</h2>
+        <span className="muted small">
+          {ls.length} lesson{ls.length === 1 ? '' : 's'} from {ideas || 1} earlier idea{ideas === 1 ? '' : 's'} — fed to research and gen-0 seeding
+        </span>
+        <span className="spacer" />
+        <span className="tiny muted">
+          <span className="sim-tag">SIM</span> simulated-crowd evidence
+        </span>
+        {info && (
+          <span className="tiny faint mono">
+            {info.backend || 'gene bank'} · {Math.round(info.ms)} ms
+          </span>
+        )}
+      </div>
+      <div className="lessons-grid">
+        {ls.map((l) => (
+          <LessonCard key={l.id} lesson={l} />
+        ))}
       </div>
     </div>
   )

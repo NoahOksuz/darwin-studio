@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api'
 import { useRun } from '../state/context'
-import { childrenOf, inspirationsOf } from '../state/reducer'
+import { childrenOf, inspirationsOf, lessonsUsedBy } from '../state/reducer'
 import { GENE_KEYS, SOURCE_LABELS, type Reaction } from '../types'
 import { GENE_LABEL, KILLER_LABEL, ORIGIN_LABEL, fmtPct, fmtUsd, islandColor } from '../theme'
-import { AdVisual, ProviderBadge, SourceBadge } from './bits'
+import { AdVisual, LessonCard, ProviderBadge, SourceBadge } from './bits'
 import { CategoryChip, SourceRefs, useSourceIndex } from '../screens/ResearchScreen'
 import { useAction } from './useAction'
 
@@ -32,18 +32,21 @@ export function AdModal({ adId, onClose }: { adId: string; onClose: () => void }
   const locked = state.brief.locked_genes
   const insp = inspirationsOf(state, ad)
   const missingInsp = (ad.inspired_by ?? []).length - insp.length
+  const used = lessonsUsedBy(state, ad)
+  const missingUsed = (ad.lessons_used ?? []).length - used.length
 
   return (
     <div className="modal-bg" onClick={onClose}>
-      <div className="modal" onClick={(e) => e.stopPropagation()} style={{ borderTop: `5px solid ${c}` }}>
+      <div className="modal" onClick={(e) => e.stopPropagation()}>
         <button className="close ghost" onClick={onClose}>
           Close ✕
         </button>
         <div className="row" style={{ alignItems: 'baseline', gap: '1rem', marginBottom: '0.8rem' }}>
-          <h2 className="species" style={{ color: c, fontSize: '2rem' }}>
+          <h2 style={{ fontSize: '2.2rem', letterSpacing: '-0.02em', textDecoration: dead ? 'line-through' : undefined, textDecorationColor: 'var(--grey)' }}>
             {ad.species_name}
           </h2>
-          <span className="pill" style={{ borderColor: c, color: c }}>
+          <span className="pill" style={{ background: 'var(--soft)', color: 'var(--ink)' }}>
+            <span className="dot" style={{ background: c }} />
             {ad.island}
           </span>
           <span className="pill">gen {ad.generation}</span>
@@ -102,10 +105,24 @@ export function AdModal({ adId, onClose }: { adId: string; onClose: () => void }
                 {missingInsp > 0 && <div className="tiny faint">{missingInsp} finding id(s) not in this run's dossier (prior runs' insights).</div>}
               </div>
             )}
+            {(ad.lessons_used?.length ?? 0) > 0 && (
+              <div className="col" style={{ gap: '0.45rem' }}>
+                <h4 className="caps muted" style={{ marginTop: '0.6rem' }}>
+                  🧬 Lessons used — {ad.lessons_used!.length} from earlier runs
+                </h4>
+                {used.map((l) => (
+                  <LessonCard key={l.id} lesson={l} compact={false} />
+                ))}
+                {missingUsed > 0 && <div className="tiny faint">{missingUsed} lesson id(s) not loaded in this run.</div>}
+                <div className="tiny faint">
+                  <span className="sim-tag">SIM</span> lessons are learned from simulated-crowd runs, not real people.
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="col">
-            <h3 style={{ fontSize: '1.5rem', lineHeight: 1.2 }}>{ad.headline}</h3>
+            <h3 style={{ fontSize: '1.9rem', lineHeight: 1.08, letterSpacing: '-0.02em' }}>{ad.headline}</h3>
             <p style={{ fontSize: '1.05rem', margin: 0 }}>{ad.script}</p>
             <h4 className="caps muted" style={{ marginTop: '0.6rem' }}>
               Genome — 8 genes
@@ -145,7 +162,7 @@ export function AdModal({ adId, onClose }: { adId: string; onClose: () => void }
           <div className="col">
             {dead && (
               <div className="plaque">
-                <div className="caps" style={{ color: '#c9a95a' }}>
+                <div className="caps">
                   Autopsy — {ad.killed_by ? KILLER_LABEL[ad.killed_by] : 'cause unknown'}
                 </div>
                 <div style={{ fontSize: '1.1rem', marginTop: '0.3rem' }}>{ad.cause_of_death ?? 'no cause recorded'}</div>

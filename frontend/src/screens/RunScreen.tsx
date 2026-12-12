@@ -12,14 +12,17 @@ import { IslandsScreen } from './IslandsScreen'
 import { GraveyardScreen } from './GraveyardScreen'
 import { FinalsScreen } from './FinalsScreen'
 import { WinnerScreen } from './WinnerScreen'
+import { GenebankScreen } from './GenebankScreen'
 import { fmtUsd } from '../theme'
+import { Finch } from '../components/dna'
 
 const TABS: [string, string][] = [
   ['research', 'Research'],
   ['wall', 'Wall'],
-  ['tree', 'Family tree'],
+  ['tree', 'Lineage'],
   ['islands', 'Islands'],
   ['graveyard', 'Graveyard'],
+  ['genebank', 'Gene bank'],
   ['finals', 'Finals'],
   ['winner', 'Winner'],
 ]
@@ -76,45 +79,50 @@ export function RunScreen({ mode: baseMode }: { mode: 'live' | 'replay' | 'fixtu
     <RunContext.Provider value={ctx}>
       <div className="run-app">
         <header className="topbar">
-          <Link to="/" className="brand" style={{ textDecoration: 'none' }}>
-            <span className="name">Darwin Studio</span>
-            <span className="tag">We don't generate an ad. We breed one.</span>
-          </Link>
-          <nav className="tabs">
-            {TABS.map(([k, label]) => (
-              <NavLink key={k} to={`${basePath}/${k}${qs}`} className={() => (tab === k ? 'active' : '')}>
-                {label}
-              </NavLink>
-            ))}
-          </nav>
-          <span className="spacer" />
-          <div className="col topbar-meta" style={{ gap: 0, alignItems: 'flex-end', minWidth: 0 }}>
-            <span className="small muted topbar-title" title={`${stream.state.brief.idea} — ${stream.state.brief.product}`}>
-              {stream.state.research && !stream.state.researchUi.briefDerived ? stream.state.brief.idea : stream.state.brief.product}
-            </span>
-            <span className="tiny faint mono">
-              {runId} · seq {stream.state.lastSeq} · {fmtUsd(stream.state.cost_usd_total)}
-            </span>
-          </div>
-          {mode === 'live' ? (
-            <span className="live-badge" title={stream.error ?? ''}>
-              {stream.connected ? 'LIVE' : 'RECONNECTING'}
-            </span>
-          ) : (
-            <div className="row">
-              <span className="replay-badge">
-                {mode === 'fixture' ? 'FIXTURE' : 'REPLAY'} ×{speed}
-              </span>
-              {[1, 5, 20].map((s) => (
-                <button key={s} className={'sm' + (s === speed ? ' primary' : '')} onClick={() => setSpeed(s)}>
-                  {s}×
-                </button>
+          <div className="apphead">
+            <Link to="/" className="brand">
+              <Finch size={28} />
+              <span>Darwin Studio</span>
+            </Link>
+            <nav className="tabs" aria-label="Run screens">
+              <Link to="/new" className="tab-new">
+                New brief
+              </Link>
+              {TABS.map(([k, label]) => (
+                <NavLink key={k} to={`${basePath}/${k}${qs}`} className={() => (tab === k ? 'active' : '')}>
+                  {label}
+                </NavLink>
               ))}
-              <button className="sm" onClick={stream.restart}>
-                Restart
-              </button>
+            </nav>
+            <div className="status">
+              {mode === 'live' ? (
+                <span className="live-badge" title={stream.error ?? ''}>
+                  {stream.connected ? 'Live' : 'Reconnecting'}
+                </span>
+              ) : (
+                <>
+                  <span className="replay-badge">
+                    {mode === 'fixture' ? 'Fixture' : 'Replay'} ×{speed}
+                  </span>
+                  {[1, 5, 20].map((s) => (
+                    <button key={s} className={'sm ghost' + (s === speed ? ' on' : '')} onClick={() => setSpeed(s)}>
+                      {s}×
+                    </button>
+                  ))}
+                  <button className="sm ghost" onClick={stream.restart}>
+                    Restart
+                  </button>
+                </>
+              )}
             </div>
-          )}
+          </div>
+          <div className="run" title={`${stream.state.brief.idea} — ${stream.state.brief.product}`}>
+            {runId} · {stream.state.research && !stream.state.researchUi.briefDerived ? stream.state.brief.idea : stream.state.brief.product}
+            {stream.state.brief.islands?.length ? ` · ${stream.state.brief.islands.join(' / ')}` : ''}
+            {stream.state.current_generation >= 0 ? ` · gen ${stream.state.current_generation}/${Math.max(0, stream.state.brief.generations - 1)}` : ''}
+            {' · '}
+            {fmtUsd(stream.state.cost_usd_total)} · seq {stream.state.lastSeq}
+          </div>
         </header>
         <div className="run-body">
           <main className="run-main">
@@ -125,6 +133,7 @@ export function RunScreen({ mode: baseMode }: { mode: 'live' | 'replay' | 'fixtu
             {tab === 'graveyard' && <GraveyardScreen />}
             {tab === 'finals' && <FinalsScreen />}
             {tab === 'winner' && <WinnerScreen />}
+            {tab === 'genebank' && <GenebankScreen />}
           </main>
           <BreederPanel />
         </div>

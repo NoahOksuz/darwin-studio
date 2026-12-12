@@ -32,10 +32,11 @@ export function GraveyardScreen() {
   return (
     <div className="col" style={{ gap: '1rem' }}>
       <div className="row wrap" style={{ alignItems: 'baseline', gap: '1rem' }}>
-        <h1 style={{ fontSize: '2.2rem' }}>The Graveyard</h1>
-        <span className="muted serif" style={{ fontStyle: 'italic', fontSize: '1.2rem' }}>
-          Hall of extinct species — fastest deaths first. Every bad ad here never reached a human.
-        </span>
+        <div className="col" style={{ gap: '0.3rem' }}>
+          <span className="mono-meta">The graveyard · fastest deaths first · {dead.length} buried</span>
+          <h1 className="sentence">Here lie the ads that didn't make it.</h1>
+          <p className="lede">Every bad ad here was stopped before it reached a human.</p>
+        </div>
         <span className="spacer" />
         {Object.entries(counts).map(([k, n]) => (
           <span key={k} className="pill bad">
@@ -48,15 +49,16 @@ export function GraveyardScreen() {
         {dead.map(({ ad }) => (
           <div key={ad.id} className="grave" onClick={() => openAd(ad.id)}>
             <div className="rip">R · I · P</div>
-            <div className="species" style={{ fontSize: '1.35rem', color: islandColor(ad.island), margin: '0.3rem 0' }}>
+            <div className="species" style={{ fontSize: '1.35rem', margin: '0.3rem 0', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '0.4rem' }}>
+              <span className="dot" style={{ background: islandColor(ad.island) }} />
               {ad.species_name}
             </div>
             <div className="tiny faint">
               {ad.island} · born gen {ad.generation} · {ad.origin}
             </div>
-            <div style={{ fontWeight: 700, margin: '0.6rem 0', fontSize: '0.95rem' }}>“{ad.headline}”</div>
+            <div className="grave-hl">“{ad.headline}”</div>
             <div className="plaque" style={{ textAlign: 'left' }}>
-              <div className="caps" style={{ color: '#c9a95a' }}>
+              <div className="caps">
                 Taken by: {KILLER_LABEL[ad.killed_by ?? 'selection'] ?? ad.killed_by}
               </div>
               <div className="small" style={{ marginTop: '0.2rem' }}>

@@ -1,6 +1,6 @@
 // HTTP helpers for every CONTRACT §4 route + the SSE hook shared by live and replay.
 import { useCallback, useEffect, useRef, useState } from 'react'
-import type { Brief, BreederSettings, Event, Finals, Run } from './types'
+import type { Brief, BreederSettings, Event, Finals, Lesson, Run } from './types'
 import { initialState, reduce, type RunState } from './state/reducer'
 
 export class ApiError extends Error {
@@ -115,6 +115,37 @@ export interface GenebankQueryResult {
   backend: string
 }
 
+// ---- gene bank graph (CONTRACT §9 v3)
+
+export type GraphScope = 'all' | 'idea' | 'run'
+
+export interface GraphNode {
+  id: string
+  type: string
+  label: string
+  props: Record<string, unknown>
+}
+
+export interface GraphEdge {
+  source: string
+  target: string
+  type: string
+}
+
+export interface GenebankGraph {
+  nodes: GraphNode[]
+  edges: GraphEdge[]
+  cypher: string
+  ms: number
+  backend: string
+  counts: Record<string, number>
+  /** frontend only: true when this came from src/dev/graphFixture.json */
+  fixture?: boolean
+}
+
+/** A lesson row from /api/genebank/lessons (a Lesson; extra keys tolerated). */
+export type LessonRow = Lesson & { [k: string]: unknown }
+
 const enc = encodeURIComponent
 
 export const api = {
@@ -161,6 +192,17 @@ export const api = {
     req<{ ok: boolean }>('POST', `/api/runs/${enc(id)}/research/drop_finding`, { finding_id, reason }),
   approveResearch: (id: string, briefPatch: Partial<Brief> | undefined, reason: string) =>
     req<{ ok: boolean; brief: Brief }>('POST', `/api/runs/${enc(id)}/research/approve`, { brief: briefPatch, reason }),
+  // ---- cross-idea memory (CONTRACT §9 v3)
+  genebankGraph: (scope: GraphScope, runId?: string, limit?: number) => {
+    const q = new URLSearchParams({ scope })
+    if (runId) q.set('run_id', runId)
+    if (limit) q.set('limit', String(limit))
+    return req<GenebankGraph>('GET', `/api/genebank/graph?${q}`)
+  },
+  genebankLessons: async (island?: string): Promise<LessonRow[]> => {
+    const r = await req<LessonRow[] | { lessons: LessonRow[] }>('GET', `/api/genebank/lessons${island ? `?island=${enc(island)}` : ''}`)
+    return Array.isArray(r) ? r : (r?.lessons ?? [])
+  },
   insights: (island?: string) =>
     req<InsightRow[]>('GET', `/api/genebank/insights${island ? `?island=${enc(island)}` : ''}`),
 }

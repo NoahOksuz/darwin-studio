@@ -48,7 +48,7 @@ export function BreederPanel() {
         </div>
         <div className="small" style={{ marginTop: '0.4rem' }}>
           <div>
-            Generation <b style={{ fontSize: '1.3rem' }}>{Math.max(0, state.current_generation)}</b>
+            Generation <b className="score-n" style={{ fontSize: '1.8rem' }}>{Math.max(0, state.current_generation)}</b>
             <span className="muted"> / {state.brief.generations}</span> · <span className="phase">{state.phase}</span>
           </div>
           <div className="muted">

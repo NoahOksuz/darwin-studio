@@ -1,13 +1,13 @@
 // Island palette — used consistently on every screen.
 export const ISLAND_COLORS: Record<string, string> = {
-  UK: '#4fbf9f', // lichen teal
-  Japan: '#ef6f6c', // vermilion
-  US: '#6c9cf0', // cobalt
+  UK: '#7B5CF5', // violet, a step off the accent
+  Japan: '#E0607E', // rose
+  US: '#1E9A8C', // teal
 }
-const EXTRA = ['#c99bea', '#d9c27a', '#8fd06a', '#f09a5c']
+const EXTRA = ['#B07AE0', '#C98A2E', '#5E8E3E', '#D97A4A']
 
 export function islandColor(island: string | null | undefined): string {
-  if (!island) return '#a89f8c'
+  if (!island) return '#9A93A8'
   if (ISLAND_COLORS[island]) return ISLAND_COLORS[island]
   let h = 0
   for (const c of island) h = (h * 31 + c.charCodeAt(0)) >>> 0

@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
-import type { Ad, Genome } from '../types'
+import type { Ad, Genome, Lesson } from '../types'
 import { GENE_KEYS, RESEARCH_PROVIDER_LABELS, SOURCE_LABELS, primaryFitness, primaryFitnessKind } from '../types'
-import { GENE_LABEL, ORIGIN_LABEL, fmtPct, islandColor } from '../theme'
+import { GENE_LABEL, KILLER_LABEL, ORIGIN_LABEL, islandColor } from '../theme'
+import { dot2 } from './dna'
 import { api, autoResearchProvider, type Health } from '../api'
 import { useRun } from '../state/context'
 import type { RunState } from '../state/reducer'
@@ -29,7 +30,7 @@ export function FitnessBar({ ad }: { ad: Ad }) {
       </div>
       <div className="lbl">
         <SourceBadge kind={kind} label={kind ? SOURCE_LABELS[kind] : 'not yet judged'} simulated />
-        <span className="v">{kind ? fmtPct(v) : '—'}</span>
+        <span className="v">{kind ? dot2(v) : '—'}</span>
       </div>
     </div>
   )
@@ -86,22 +87,32 @@ export function AdCard({ ad }: { ad: Ad }) {
       }}
     >
       <div className="sp">{ad.species_name}</div>
+      <div className="hl">{ad.headline}</div>
+      <GeneChips genome={ad.genome} mutated={ad.mutated_genes} locked={state.brief.locked_genes} keys={CARD_GENES} />
       <div className="meta">
         <span className="pill">{ORIGIN_LABEL[ad.origin] ?? ad.origin}</span>
         {ad.status === 'rescued' && <span className="pill warn">rescued</span>}
         {ad.status === 'vetoed' && <span className="pill bad">vetoed</span>}
         {ad.assets.length > 0 && <span className="pill">rendered</span>}
+        {(ad.lessons_used?.length ?? 0) > 0 && (
+          <span className="pill lessons-chip" title={`Used ${ad.lessons_used!.length} lesson(s) from earlier runs (gene bank)`}>
+            🧬 {ad.lessons_used!.length}
+          </span>
+        )}
         {(ad.inspired_by?.length ?? 0) > 0 && (
           <span className="pill insp" title={`Inspired by ${ad.inspired_by.length} research finding(s)`}>
             📎 {ad.inspired_by.length}
           </span>
         )}
       </div>
-      <div className="hl">{ad.headline}</div>
-      <GeneChips genome={ad.genome} mutated={ad.mutated_genes} locked={state.brief.locked_genes} keys={CARD_GENES} />
       {parents.length > 0 && <div className="lineage">↳ {parents.join(' × ')}</div>}
       {!dead && <FitnessBar ad={ad} />}
-      {dead && ad.cause_of_death && <div className="death-tag" title={ad.cause_of_death}>✝ {ad.cause_of_death}</div>}
+      {dead && (
+        <div className="death-tag" title={ad.cause_of_death ?? ''}>
+          {ad.status === 'vetoed' ? 'vetoed' : KILLER_LABEL[ad.killed_by ?? 'selection'] ?? 'selected out'}
+          {ad.cause_of_death ? ` · ${ad.cause_of_death}` : ''}
+        </div>
+      )}
     </div>
   )
 }
@@ -114,8 +125,8 @@ export function Poster({ ad, brand, scale = 1 }: { ad: Ad; brand?: string; scale
       className="poster"
       style={{
         fontSize: `${scale}rem`,
-        background: `radial-gradient(120% 80% at 20% 0%, ${c}55, transparent 60%), linear-gradient(160deg, #2a2118, #0f0c08 70%)`,
-        border: `1px solid ${c}88`,
+        background: `radial-gradient(120% 70% at 85% 0%, ${c}33, transparent 60%), radial-gradient(90% 60% at 0% 100%, #F2A33A22, transparent 60%), var(--soft)`,
+        border: `1px solid var(--line)`,
       }}
     >
       <div className="p-sp">{ad.species_name}</div>
@@ -124,7 +135,7 @@ export function Poster({ ad, brand, scale = 1 }: { ad: Ad; brand?: string; scale
         <div style={{ fontSize: '0.8em', marginTop: '0.8em', opacity: 0.85, fontStyle: 'italic' }}>{ad.genome.visual_motif}</div>
       </div>
       <div className="row" style={{ justifyContent: 'space-between', alignItems: 'flex-end' }}>
-        <div className="p-cta" style={{ color: c }}>
+        <div className="p-cta" style={{ background: c }}>
           {ad.genome.cta}
         </div>
         <div className="p-brand">{brand ?? ''}</div>
@@ -246,4 +257,59 @@ export function domainOf(url: string): string {
   } catch {
     return url.slice(0, 40)
   }
+}
+
+/** One lesson from the gene bank (CONTRACT §9): works/fails badge, island, evidence and the idea it came from. */
+export function LessonCard({
+  lesson,
+  thisRun = false,
+  compact = false,
+  onClick,
+  active = false,
+}: {
+  lesson: Lesson
+  thisRun?: boolean
+  compact?: boolean
+  onClick?: () => void
+  active?: boolean
+}) {
+  const works = lesson.polarity !== 'fails'
+  const total = lesson.total ?? 0
+  const wins = lesson.wins ?? 0
+  const pct = total > 0 ? wins / total : 0
+  return (
+    <div
+      className={`lesson ${works ? 'works' : 'fails'}${compact ? ' compact' : ''}${onClick ? ' clickable' : ''}${active ? ' active' : ''}`}
+      onClick={onClick}
+      title={lesson.id}
+    >
+      <div className="row" style={{ gap: '0.5rem', alignItems: 'flex-start' }}>
+        <span className={`lesson-badge ${works ? 'works' : 'fails'}`}>{works ? 'WORKS' : 'FAILS'}</span>
+        <span className="lesson-text">{lesson.text}</span>
+      </div>
+      <div className="row wrap lesson-meta">
+        <span className="lesson-isl" style={{ color: islandColor(lesson.island), borderColor: islandColor(lesson.island) }}>
+          {lesson.island ?? 'all markets'}
+        </span>
+        <span className="lesson-ev" title="evidence: matching ads that survived / matching ads (simulated crowd)">
+          <span className="lesson-evbar">
+            <span style={{ width: `${Math.round(pct * 100)}%` }} />
+          </span>
+          {wins}/{total}
+        </span>
+        {lesson.gene_key && (
+          <span className="tiny faint">
+            {GENE_LABEL[lesson.gene_key] ?? lesson.gene_key}
+            {lesson.gene_value ? `: ${lesson.gene_value}` : ''}
+          </span>
+        )}
+        {thisRun && <span className="pill ok lesson-new">learned this run</span>}
+      </div>
+      {!compact && lesson.idea && (
+        <div className="tiny faint lesson-idea" title={lesson.run_id}>
+          from “{lesson.idea}”
+        </div>
+      )}
+    </div>
+  )
 }

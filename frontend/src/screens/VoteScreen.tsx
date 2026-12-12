@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { ApiError, api, errText, voterId, type VoteCurrent } from '../api'
+import { Finch } from '../components/dna'
 
 /** Mobile voting page: blind A/B/C finalists, one vote per phone per run. */
 export function VoteScreen() {
@@ -54,13 +55,12 @@ export function VoteScreen() {
 
   return (
     <div className="vote-page">
-      <div style={{ textAlign: 'center', margin: '0.5rem 0 1rem' }}>
-        <div className="serif" style={{ color: 'var(--gold)', fontSize: '1.8rem', fontWeight: 700 }}>
-          Darwin Studio
-        </div>
-        <div className="muted serif" style={{ fontStyle: 'italic' }}>
-          Which ad survives? You decide.
-        </div>
+      <div className="vote-head">
+        <span className="brand">
+          <Finch size={30} />
+          <span>Darwin Studio</span>
+        </span>
+        <h1>Which ad survives? You decide.</h1>
       </div>
       {err && <div className="error" style={{ marginBottom: '1rem' }}>Can't reach the studio ({err}). Retrying…</div>}
       {!cur?.open || !cur.finalists?.length ? (
@@ -81,16 +81,16 @@ export function VoteScreen() {
               <div className="row" style={{ alignItems: 'flex-start' }}>
                 <span className="big-label">{f.label}</span>
                 <div className="grow">
-                  <div style={{ fontWeight: 700, fontSize: '1.15rem', lineHeight: 1.25 }}>{f.headline}</div>
+                  <div className="vh">{f.headline}</div>
                   <div className="muted" style={{ fontSize: '0.95rem', marginTop: '0.3rem' }}>
                     {f.script}
                   </div>
                 </div>
               </div>
               {f.image_url && (
-                <img src={f.image_url} alt="" style={{ width: '100%', borderRadius: 10, marginTop: '0.6rem' }} onError={(e) => ((e.target as HTMLImageElement).style.display = 'none')} />
+                <img src={f.image_url} alt="" style={{ width: '100%', borderRadius: 16, marginTop: '0.7rem' }} onError={(e) => ((e.target as HTMLImageElement).style.display = 'none')} />
               )}
-              <button className="primary" style={{ width: '100%', marginTop: '0.7rem' }} disabled={busy}>
+              <button className="primary" style={{ width: '100%', marginTop: '0.9rem' }} disabled={busy}>
                 Vote {f.label}
               </button>
             </div>

@@ -75,20 +75,18 @@ export function IslandsScreen() {
 
   return (
     <div className="col" style={{ gap: '1rem' }}>
-      <div className="row">
-        <h1 style={{ fontSize: '2.2rem' }}>Islands</h1>
-        <span className="muted serif" style={{ fontStyle: 'italic', fontSize: '1.2rem' }}>
-          Same brief, three cultures, divergent species.
-        </span>
+      <div className="col" style={{ gap: '0.3rem' }}>
+        <span className="mono-meta">Islands · {islands.join(' / ')}</span>
+        <h1 className="sentence">Same brief, {islands.length === 3 ? 'three' : islands.length} cultures, divergent species.</h1>
       </div>
       <div className="islands-grid" style={{ gridTemplateColumns: `repeat(${islands.length}, minmax(0,1fr))` }}>
         {islands.map((isl) => {
           const { out, pool, latest } = dominant(state, isl)
           const c = islandColor(isl)
           return (
-            <div key={isl} className="panel" style={{ borderTop: `4px solid ${c}` }}>
+            <div key={isl} className="panel" style={{ ['--ic' as string]: c }}>
               <div className="row" style={{ alignItems: 'baseline' }}>
-                <h2 style={{ color: c, fontSize: '1.7rem' }}>{isl}</h2>
+                <h2 className="isl-title">{isl}</h2>
                 <span className="faint small serif" style={{ fontStyle: 'italic' }}>
                   {ISLAND_SUBTITLE[isl]}
                 </span>
@@ -101,7 +99,7 @@ export function IslandsScreen() {
                   <div className="small">{state.research.islands[isl].audience_notes}</div>
                   {state.research.islands[isl].seasonal_context && (
                     <div className="small" style={{ marginTop: '0.3rem' }}>
-                      <span className="caps" style={{ color: '#a8d47f' }}>
+                      <span className="caps" style={{ color: 'var(--ok)' }}>
                         Season
                       </span>{' '}
                       {state.research.islands[isl].seasonal_context}

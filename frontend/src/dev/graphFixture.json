@@ -1,0 +1,3534 @@
+{
+ "nodes": [
+  {
+   "id": "Island:UK",
+   "type": "Island",
+   "label": "UK",
+   "props": {
+    "name": "UK"
+   }
+  },
+  {
+   "id": "Island:Japan",
+   "type": "Island",
+   "label": "Japan",
+   "props": {
+    "name": "Japan"
+   }
+  },
+  {
+   "id": "Island:US",
+   "type": "Island",
+   "label": "US",
+   "props": {
+    "name": "US"
+   }
+  },
+  {
+   "id": "Idea:idea_latte",
+   "type": "Idea",
+   "label": "A London specialty café launching a winter drink",
+   "props": {
+    "text": "A London specialty café launching a winter drink",
+    "runs": 1
+   }
+  },
+  {
+   "id": "Idea:idea_sake",
+   "type": "Idea",
+   "label": "A Kyoto craft sake brewery going abroad",
+   "props": {
+    "text": "A Kyoto craft sake brewery going abroad",
+    "runs": 1
+   }
+  },
+  {
+   "id": "Idea:idea_shoe",
+   "type": "Idea",
+   "label": "A recycled-rubber running shoe for city runners",
+   "props": {
+    "text": "A recycled-rubber running shoe for city runners",
+    "runs": 2
+   }
+  },
+  {
+   "id": "Run:run_sake_01",
+   "type": "Run",
+   "label": "run_sake_01",
+   "props": {
+    "run_id": "run_sake_01",
+    "idea": "A Kyoto craft sake brewery going abroad",
+    "status": "finished",
+    "created_at": 1797000000
+   }
+  },
+  {
+   "id": "Run:run_shoe_01",
+   "type": "Run",
+   "label": "run_shoe_01",
+   "props": {
+    "run_id": "run_shoe_01",
+    "idea": "A recycled-rubber running shoe for city runners",
+    "status": "finished",
+    "created_at": 1797020000
+   }
+  },
+  {
+   "id": "Run:run_shoe_02",
+   "type": "Run",
+   "label": "run_shoe_02",
+   "props": {
+    "run_id": "run_shoe_02",
+    "idea": "A recycled-rubber running shoe for city runners",
+    "status": "finished",
+    "created_at": 1797040000
+   }
+  },
+  {
+   "id": "Run:run_fixture_demo",
+   "type": "Run",
+   "label": "run_fixture_demo",
+   "props": {
+    "run_id": "run_fixture_demo",
+    "idea": "A London specialty café launching a winter drink",
+    "status": "finished",
+    "created_at": 1797062400
+   }
+  },
+  {
+   "id": "Gene:emotion=nostalgic",
+   "type": "Gene",
+   "label": "emotion: nostalgic",
+   "props": {
+    "key": "emotion",
+    "value": "nostalgic"
+   }
+  },
+  {
+   "id": "Gene:emotion=calm",
+   "type": "Gene",
+   "label": "emotion: calm",
+   "props": {
+    "key": "emotion",
+    "value": "calm"
+   }
+  },
+  {
+   "id": "Gene:emotion=urgent",
+   "type": "Gene",
+   "label": "emotion: urgent",
+   "props": {
+    "key": "emotion",
+    "value": "urgent"
+   }
+  },
+  {
+   "id": "Gene:emotion=playful",
+   "type": "Gene",
+   "label": "emotion: playful",
+   "props": {
+    "key": "emotion",
+    "value": "playful"
+   }
+  },
+  {
+   "id": "Gene:format=before/after",
+   "type": "Gene",
+   "label": "format: before/after",
+   "props": {
+    "key": "format",
+    "value": "before/after"
+   }
+  },
+  {
+   "id": "Gene:format=UGC testimonial",
+   "type": "Gene",
+   "label": "format: UGC testimonial",
+   "props": {
+    "key": "format",
+    "value": "UGC testimonial"
+   }
+  },
+  {
+   "id": "Gene:format=still life",
+   "type": "Gene",
+   "label": "format: still life",
+   "props": {
+    "key": "format",
+    "value": "still life"
+   }
+  },
+  {
+   "id": "Gene:format=street interview",
+   "type": "Gene",
+   "label": "format: street interview",
+   "props": {
+    "key": "format",
+    "value": "street interview"
+   }
+  },
+  {
+   "id": "Gene:audience_lens=commuters",
+   "type": "Gene",
+   "label": "audience_lens: commuters",
+   "props": {
+    "key": "audience_lens",
+    "value": "commuters"
+   }
+  },
+  {
+   "id": "Gene:audience_lens=night-shift workers",
+   "type": "Gene",
+   "label": "audience_lens: night-shift workers",
+   "props": {
+    "key": "audience_lens",
+    "value": "night-shift workers"
+   }
+  },
+  {
+   "id": "Gene:audience_lens=weekend runners",
+   "type": "Gene",
+   "label": "audience_lens: weekend runners",
+   "props": {
+    "key": "audience_lens",
+    "value": "weekend runners"
+   }
+  },
+  {
+   "id": "Gene:hook=question",
+   "type": "Gene",
+   "label": "hook: question",
+   "props": {
+    "key": "hook",
+    "value": "question"
+   }
+  },
+  {
+   "id": "Gene:hook=sensory close-up",
+   "type": "Gene",
+   "label": "hook: sensory close-up",
+   "props": {
+    "key": "hook",
+    "value": "sensory close-up"
+   }
+  },
+  {
+   "id": "Gene:angle=a small seasonal ritual",
+   "type": "Gene",
+   "label": "angle: a small seasonal ritual",
+   "props": {
+    "key": "angle",
+    "value": "a small seasonal ritual"
+   }
+  },
+  {
+   "id": "Gene:angle=made two streets away",
+   "type": "Gene",
+   "label": "angle: made two streets away",
+   "props": {
+    "key": "angle",
+    "value": "made two streets away"
+   }
+  },
+  {
+   "id": "Source:src_0",
+   "type": "Source",
+   "label": "ons.gov.uk",
+   "props": {
+    "url": "https://ons.gov.uk/commuting-2026",
+    "title": "commuting 2026",
+    "provider": "firecrawl",
+    "island": "UK",
+    "run_id": "run_sake_01"
+   }
+  },
+  {
+   "id": "Source:src_1",
+   "type": "Source",
+   "label": "nikkei.com",
+   "props": {
+    "url": "https://nikkei.com/seasonal-drinks",
+    "title": "seasonal drinks",
+    "provider": "firecrawl",
+    "island": "Japan",
+    "run_id": "run_shoe_01"
+   }
+  },
+  {
+   "id": "Source:src_2",
+   "type": "Source",
+   "label": "nielsen.com",
+   "props": {
+    "url": "https://nielsen.com/us-coffee",
+    "title": "us coffee",
+    "provider": "firecrawl",
+    "island": "US",
+    "run_id": "run_shoe_02"
+   }
+  },
+  {
+   "id": "Source:src_3",
+   "type": "Source",
+   "label": "timeout.com",
+   "props": {
+    "url": "https://timeout.com/london-cafes",
+    "title": "london cafes",
+    "provider": "firecrawl",
+    "island": "UK",
+    "run_id": "run_fixture_demo"
+   }
+  },
+  {
+   "id": "Source:src_4",
+   "type": "Source",
+   "label": "jnto.go.jp",
+   "props": {
+    "url": "https://jnto.go.jp/winter",
+    "title": "winter",
+    "provider": "firecrawl",
+    "island": "Japan",
+    "run_id": "run_sake_01"
+   }
+  },
+  {
+   "id": "Source:src_5",
+   "type": "Source",
+   "label": "runnersworld.com",
+   "props": {
+    "url": "https://runnersworld.com/city-running",
+    "title": "city running",
+    "provider": "firecrawl",
+    "island": "US",
+    "run_id": "run_shoe_01"
+   }
+  },
+  {
+   "id": "Source:src_6",
+   "type": "Source",
+   "label": "asa.org.uk",
+   "props": {
+    "url": "https://asa.org.uk/codes",
+    "title": "codes",
+    "provider": "firecrawl",
+    "island": "UK",
+    "run_id": "run_shoe_02"
+   }
+  },
+  {
+   "id": "Source:src_7",
+   "type": "Source",
+   "label": "caa.go.jp",
+   "props": {
+    "url": "https://caa.go.jp/labeling",
+    "title": "labeling",
+    "provider": "firecrawl",
+    "island": "Japan",
+    "run_id": "run_fixture_demo"
+   }
+  },
+  {
+   "id": "Source:src_8",
+   "type": "Source",
+   "label": "ftc.gov",
+   "props": {
+    "url": "https://ftc.gov/endorsements",
+    "title": "endorsements",
+    "provider": "firecrawl",
+    "island": "US",
+    "run_id": "run_sake_01"
+   }
+  },
+  {
+   "id": "Source:src_9",
+   "type": "Source",
+   "label": "reddit.com",
+   "props": {
+    "url": "https://reddit.com/r/london",
+    "title": "r",
+    "provider": "firecrawl",
+    "island": "UK",
+    "run_id": "run_shoe_01"
+   }
+  },
+  {
+   "id": "Source:src_10",
+   "type": "Source",
+   "label": "note.com",
+   "props": {
+    "url": "https://note.com/kissaten",
+    "title": "kissaten",
+    "provider": "firecrawl",
+    "island": "Japan",
+    "run_id": "run_shoe_02"
+   }
+  },
+  {
+   "id": "Source:src_11",
+   "type": "Source",
+   "label": "strava.com",
+   "props": {
+    "url": "https://strava.com/report-2026",
+    "title": "report 2026",
+    "provider": "firecrawl",
+    "island": "US",
+    "run_id": "run_fixture_demo"
+   }
+  },
+  {
+   "id": "Finding:fnd_0",
+   "type": "Finding",
+   "label": "Commute times in London rose 9% — morning rituals matter",
+   "props": {
+    "text": "Commute times in London rose 9% — morning rituals matter",
+    "category": "demographics",
+    "island": "UK",
+    "provider": "firecrawl",
+    "sourced": true,
+    "run_id": "run_sake_01",
+    "confidence": 0.96
+   }
+  },
+  {
+   "id": "Finding:fnd_1",
+   "type": "Finding",
+   "label": "Japanese buyers respond to limited seasonal editions",
+   "props": {
+    "text": "Japanese buyers respond to limited seasonal editions",
+    "category": "culture",
+    "island": "Japan",
+    "provider": "firecrawl",
+    "sourced": true,
+    "run_id": "run_shoe_01",
+    "confidence": 0.61
+   }
+  },
+  {
+   "id": "Finding:fnd_2",
+   "type": "Finding",
+   "label": "US coffee buyers favour bold flavour claims",
+   "props": {
+    "text": "US coffee buyers favour bold flavour claims",
+    "category": "competitors",
+    "island": "US",
+    "provider": "firecrawl",
+    "sourced": true,
+    "run_id": "run_shoe_02",
+    "confidence": 0.77
+   }
+  },
+  {
+   "id": "Finding:fnd_3",
+   "type": "Finding",
+   "label": "ASA bans unsubstantiated health claims in food ads",
+   "props": {
+    "text": "ASA bans unsubstantiated health claims in food ads",
+    "category": "culture",
+    "island": "UK",
+    "provider": "firecrawl",
+    "sourced": true,
+    "run_id": "run_fixture_demo",
+    "confidence": 0.88
+   }
+  },
+  {
+   "id": "Finding:fnd_4",
+   "type": "Finding",
+   "label": "Kissaten nostalgia is trending among under-30s in Tokyo",
+   "props": {
+    "text": "Kissaten nostalgia is trending among under-30s in Tokyo",
+    "category": "competitors",
+    "island": "Japan",
+    "provider": "firecrawl",
+    "sourced": true,
+    "run_id": "run_sake_01",
+    "confidence": 0.77
+   }
+  },
+  {
+   "id": "Finding:fnd_5",
+   "type": "Finding",
+   "label": "City runners share routes more than shoes",
+   "props": {
+    "text": "City runners share routes more than shoes",
+    "category": "competitors",
+    "island": "US",
+    "provider": "firecrawl",
+    "sourced": true,
+    "run_id": "run_shoe_01",
+    "confidence": 0.82
+   }
+  },
+  {
+   "id": "Finding:fnd_6",
+   "type": "Finding",
+   "label": "Night-shift workers are an underserved café audience",
+   "props": {
+    "text": "Night-shift workers are an underserved café audience",
+    "category": "competitors",
+    "island": "UK",
+    "provider": "firecrawl",
+    "sourced": true,
+    "run_id": "run_shoe_02",
+    "confidence": 0.62
+   }
+  },
+  {
+   "id": "Finding:fnd_7",
+   "type": "Finding",
+   "label": "FTC requires clear disclosure of endorsements",
+   "props": {
+    "text": "FTC requires clear disclosure of endorsements",
+    "category": "seasonal",
+    "island": "Japan",
+    "provider": "firecrawl",
+    "sourced": true,
+    "run_id": "run_fixture_demo",
+    "confidence": 0.85
+   }
+  },
+  {
+   "id": "Finding:fnd_8",
+   "type": "Finding",
+   "label": "Winter tourism in Japan peaks in late January",
+   "props": {
+    "text": "Winter tourism in Japan peaks in late January",
+    "category": "competitors",
+    "island": "US",
+    "provider": "firecrawl",
+    "sourced": true,
+    "run_id": "run_sake_01",
+    "confidence": 0.53
+   }
+  },
+  {
+   "id": "Finding:fnd_9",
+   "type": "Finding",
+   "label": "Recycled materials raise purchase intent among Gen Z",
+   "props": {
+    "text": "Recycled materials raise purchase intent among Gen Z",
+    "category": "competitors",
+    "island": "UK",
+    "provider": "firecrawl",
+    "sourced": true,
+    "run_id": "run_shoe_01",
+    "confidence": 0.73
+   }
+  },
+  {
+   "id": "Finding:fnd_10",
+   "type": "Finding",
+   "label": "Londoners distrust chain-café “craft” language",
+   "props": {
+    "text": "Londoners distrust chain-café “craft” language",
+    "category": "channels",
+    "island": "Japan",
+    "provider": "firecrawl",
+    "sourced": true,
+    "run_id": "run_shoe_02",
+    "confidence": 0.9
+   }
+  },
+  {
+   "id": "Finding:fnd_11",
+   "type": "Finding",
+   "label": "Sake exports to the US grew 14% year on year",
+   "props": {
+    "text": "Sake exports to the US grew 14% year on year",
+    "category": "demographics",
+    "island": "US",
+    "provider": "firecrawl",
+    "sourced": true,
+    "run_id": "run_fixture_demo",
+    "confidence": 0.76
+   }
+  },
+  {
+   "id": "Finding:fnd_12",
+   "type": "Finding",
+   "label": "Quiet, sensory product shots outperform loud promos in Japan",
+   "props": {
+    "text": "Quiet, sensory product shots outperform loud promos in Japan",
+    "category": "channels",
+    "island": "UK",
+    "provider": "firecrawl",
+    "sourced": true,
+    "run_id": "run_sake_01",
+    "confidence": 0.84
+   }
+  },
+  {
+   "id": "Finding:fnd_13",
+   "type": "Finding",
+   "label": "Street interviews feel authentic to US audiences",
+   "props": {
+    "text": "Street interviews feel authentic to US audiences",
+    "category": "regulation",
+    "island": "Japan",
+    "provider": "firecrawl",
+    "sourced": true,
+    "run_id": "run_shoe_01",
+    "confidence": 0.79
+   }
+  },
+  {
+   "id": "Finding:fnd_14",
+   "type": "Finding",
+   "label": "Price promotions cheapen premium coffee brands",
+   "props": {
+    "text": "Price promotions cheapen premium coffee brands",
+    "category": "channels",
+    "island": "US",
+    "provider": "firecrawl",
+    "sourced": true,
+    "run_id": "run_shoe_02",
+    "confidence": 0.95
+   }
+  },
+  {
+   "id": "Finding:fnd_15",
+   "type": "Finding",
+   "label": "Runners in the UK value durability over looks",
+   "props": {
+    "text": "Runners in the UK value durability over looks",
+    "category": "seasonal",
+    "island": "UK",
+    "provider": "firecrawl",
+    "sourced": true,
+    "run_id": "run_fixture_demo",
+    "confidence": 0.67
+   }
+  },
+  {
+   "id": "Finding:fnd_16",
+   "type": "Finding",
+   "label": "Gift culture (oseibo) drives December purchases",
+   "props": {
+    "text": "Gift culture (oseibo) drives December purchases",
+    "category": "channels",
+    "island": "Japan",
+    "provider": "firecrawl",
+    "sourced": true,
+    "run_id": "run_sake_01",
+    "confidence": 0.67
+   }
+  },
+  {
+   "id": "Finding:fnd_17",
+   "type": "Finding",
+   "label": "Local provenance is a top-3 café choice driver in the UK",
+   "props": {
+    "text": "Local provenance is a top-3 café choice driver in the UK",
+    "category": "demographics",
+    "island": "US",
+    "provider": "firecrawl",
+    "sourced": true,
+    "run_id": "run_shoe_01",
+    "confidence": 0.65
+   }
+  },
+  {
+   "id": "Competitor:Pret A Manger",
+   "type": "Competitor",
+   "label": "Pret A Manger",
+   "props": {
+    "name": "Pret A Manger",
+    "angle": "premium theatre",
+    "island": "UK"
+   }
+  },
+  {
+   "id": "Competitor:Starbucks Reserve",
+   "type": "Competitor",
+   "label": "Starbucks Reserve",
+   "props": {
+    "name": "Starbucks Reserve",
+    "angle": "premium theatre",
+    "island": "Japan"
+   }
+  },
+  {
+   "id": "Competitor:Doutor",
+   "type": "Competitor",
+   "label": "Doutor",
+   "props": {
+    "name": "Doutor",
+    "angle": "sustainability",
+    "island": "US"
+   }
+  },
+  {
+   "id": "Competitor:Allbirds",
+   "type": "Competitor",
+   "label": "Allbirds",
+   "props": {
+    "name": "Allbirds",
+    "angle": "heritage",
+    "island": "UK"
+   }
+  },
+  {
+   "id": "Competitor:Dassai",
+   "type": "Competitor",
+   "label": "Dassai",
+   "props": {
+    "name": "Dassai",
+    "angle": "heritage",
+    "island": "Japan"
+   }
+  },
+  {
+   "id": "IslandProfile:run_shoe_01:UK",
+   "type": "IslandProfile",
+   "label": "UK profile",
+   "props": {
+    "island": "UK",
+    "run_id": "run_shoe_01",
+    "seasonal_context": "deep winter",
+    "persona_hints": [
+     "commuter",
+     "student"
+    ]
+   }
+  },
+  {
+   "id": "IslandProfile:run_shoe_01:Japan",
+   "type": "IslandProfile",
+   "label": "Japan profile",
+   "props": {
+    "island": "Japan",
+    "run_id": "run_shoe_01",
+    "seasonal_context": "deep winter",
+    "persona_hints": [
+     "commuter",
+     "student"
+    ]
+   }
+  },
+  {
+   "id": "IslandProfile:run_shoe_02:UK",
+   "type": "IslandProfile",
+   "label": "UK profile",
+   "props": {
+    "island": "UK",
+    "run_id": "run_shoe_02",
+    "seasonal_context": "deep winter",
+    "persona_hints": [
+     "commuter",
+     "student"
+    ]
+   }
+  },
+  {
+   "id": "IslandProfile:run_shoe_02:Japan",
+   "type": "IslandProfile",
+   "label": "Japan profile",
+   "props": {
+    "island": "Japan",
+    "run_id": "run_shoe_02",
+    "seasonal_context": "deep winter",
+    "persona_hints": [
+     "commuter",
+     "student"
+    ]
+   }
+  },
+  {
+   "id": "IslandProfile:run_fixture_demo:UK",
+   "type": "IslandProfile",
+   "label": "UK profile",
+   "props": {
+    "island": "UK",
+    "run_id": "run_fixture_demo",
+    "seasonal_context": "deep winter",
+    "persona_hints": [
+     "commuter",
+     "student"
+    ]
+   }
+  },
+  {
+   "id": "IslandProfile:run_fixture_demo:Japan",
+   "type": "IslandProfile",
+   "label": "Japan profile",
+   "props": {
+    "island": "Japan",
+    "run_id": "run_fixture_demo",
+    "seasonal_context": "deep winter",
+    "persona_hints": [
+     "commuter",
+     "student"
+    ]
+   }
+  },
+  {
+   "id": "Ad:ad_0001ff3c",
+   "type": "Ad",
+   "label": "Lactis matutina",
+   "props": {
+    "ad_id": "ad_0001ff3c",
+    "run_id": "run_fixture_demo",
+    "island": "UK",
+    "species_name": "Lactis matutina",
+    "fitness": 0.84,
+    "status": "alive",
+    "generation": 0,
+    "headline": "Lactis matutina — a headline"
+   }
+  },
+  {
+   "id": "Ad:ad_00042772",
+   "type": "Ad",
+   "label": "Vapor commutans",
+   "props": {
+    "ad_id": "ad_00042772",
+    "run_id": "run_fixture_demo",
+    "island": "UK",
+    "species_name": "Vapor commutans",
+    "fitness": 0.61,
+    "status": "alive",
+    "generation": 0,
+    "headline": "Vapor commutans — a headline"
+   }
+  },
+  {
+   "id": "Ad:ad_000702e5",
+   "type": "Ad",
+   "label": "Cinnamomum hibernalis",
+   "props": {
+    "ad_id": "ad_000702e5",
+    "run_id": "run_fixture_demo",
+    "island": "Japan",
+    "species_name": "Cinnamomum hibernalis",
+    "fitness": 0.57,
+    "status": "alive",
+    "generation": 0,
+    "headline": "Cinnamomum hibernalis — a headline"
+   }
+  },
+  {
+   "id": "Ad:ad_000a17eb",
+   "type": "Ad",
+   "label": "Cinnamomum fervida",
+   "props": {
+    "ad_id": "ad_000a17eb",
+    "run_id": "run_fixture_demo",
+    "island": "Japan",
+    "species_name": "Cinnamomum fervida",
+    "fitness": 0.6,
+    "status": "alive",
+    "generation": 0,
+    "headline": "Cinnamomum fervida — a headline"
+   }
+  },
+  {
+   "id": "Ad:ad_000dabc9",
+   "type": "Ad",
+   "label": "Avena fumosa",
+   "props": {
+    "ad_id": "ad_000dabc9",
+    "run_id": "run_fixture_demo",
+    "island": "US",
+    "species_name": "Avena fumosa",
+    "fitness": 0.67,
+    "status": "alive",
+    "generation": 0,
+    "headline": "Avena fumosa — a headline"
+   }
+  },
+  {
+   "id": "Ad:ad_00105972",
+   "type": "Ad",
+   "label": "Avena matutina",
+   "props": {
+    "ad_id": "ad_00105972",
+    "run_id": "run_fixture_demo",
+    "island": "US",
+    "species_name": "Avena matutina",
+    "fitness": 0.63,
+    "status": "alive",
+    "generation": 0,
+    "headline": "Avena matutina — a headline"
+   }
+  },
+  {
+   "id": "Ad:ad_00134967",
+   "type": "Ad",
+   "label": "Lactis pruinosa",
+   "props": {
+    "ad_id": "ad_00134967",
+    "run_id": "run_fixture_demo",
+    "island": "UK",
+    "species_name": "Lactis pruinosa",
+    "fitness": 0.66,
+    "status": "alive",
+    "generation": 1,
+    "headline": "Lactis pruinosa — a headline"
+   }
+  },
+  {
+   "id": "Ad:ad_001656f1",
+   "type": "Ad",
+   "label": "Espresso ludens",
+   "props": {
+    "ad_id": "ad_001656f1",
+    "run_id": "run_fixture_demo",
+    "island": "UK",
+    "species_name": "Espresso ludens",
+    "fitness": 0.6,
+    "status": "alive",
+    "generation": 1,
+    "headline": "Espresso ludens — a headline"
+   }
+  },
+  {
+   "id": "Ad:ad_0019f4ca",
+   "type": "Ad",
+   "label": "Crema sentimentalis",
+   "props": {
+    "ad_id": "ad_0019f4ca",
+    "run_id": "run_fixture_demo",
+    "island": "Japan",
+    "species_name": "Crema sentimentalis",
+    "fitness": 0.57,
+    "status": "alive",
+    "generation": 1,
+    "headline": "Crema sentimentalis — a headline"
+   }
+  },
+  {
+   "id": "Ad:ad_001c0098",
+   "type": "Ad",
+   "label": "Latte fervida",
+   "props": {
+    "ad_id": "ad_001c0098",
+    "run_id": "run_fixture_demo",
+    "island": "Japan",
+    "species_name": "Latte fervida",
+    "fitness": 0.46,
+    "status": "alive",
+    "generation": 1,
+    "headline": "Latte fervida — a headline"
+   }
+  },
+  {
+   "id": "Ad:ad_001fae23",
+   "type": "Ad",
+   "label": "Lactis tranquilla",
+   "props": {
+    "ad_id": "ad_001fae23",
+    "run_id": "run_fixture_demo",
+    "island": "US",
+    "species_name": "Lactis tranquilla",
+    "fitness": 0.44,
+    "status": "alive",
+    "generation": 1,
+    "headline": "Lactis tranquilla — a headline"
+   }
+  },
+  {
+   "id": "Ad:ad_0022d1ae",
+   "type": "Ad",
+   "label": "Spuma matutina",
+   "props": {
+    "ad_id": "ad_0022d1ae",
+    "run_id": "run_fixture_demo",
+    "island": "US",
+    "species_name": "Spuma matutina",
+    "fitness": 0.47,
+    "status": "alive",
+    "generation": 1,
+    "headline": "Spuma matutina — a headline"
+   }
+  },
+  {
+   "id": "Ad:ad_0014751c",
+   "type": "Ad",
+   "label": "Avena sentimentalis",
+   "props": {
+    "ad_id": "ad_0014751c",
+    "run_id": "run_fixture_demo",
+    "island": "UK",
+    "species_name": "Avena sentimentalis",
+    "fitness": 0.84,
+    "status": "alive",
+    "generation": 1,
+    "headline": "Avena sentimentalis — a headline"
+   }
+  },
+  {
+   "id": "Ad:ad_001550c2",
+   "type": "Ad",
+   "label": "Vapor fervida",
+   "props": {
+    "ad_id": "ad_001550c2",
+    "run_id": "run_fixture_demo",
+    "island": "UK",
+    "species_name": "Vapor fervida",
+    "fitness": 0.78,
+    "status": "alive",
+    "generation": 1,
+    "headline": "Vapor fervida — a headline"
+   }
+  },
+  {
+   "id": "Ad:ad_sake_01_0",
+   "type": "Ad",
+   "label": "Caffea borealis 0",
+   "props": {
+    "ad_id": "ad_sake_01_0",
+    "run_id": "run_sake_01",
+    "island": "UK",
+    "species_name": "Caffea borealis 0",
+    "fitness": 0.66,
+    "status": "dead",
+    "generation": 0,
+    "headline": "Caffea borealis 0 — a headline"
+   }
+  },
+  {
+   "id": "Ad:ad_sake_01_1",
+   "type": "Ad",
+   "label": "Sakeus hibernus 1",
+   "props": {
+    "ad_id": "ad_sake_01_1",
+    "run_id": "run_sake_01",
+    "island": "Japan",
+    "species_name": "Sakeus hibernus 1",
+    "fitness": 0.86,
+    "status": "dead",
+    "generation": 0,
+    "headline": "Sakeus hibernus 1 — a headline"
+   }
+  },
+  {
+   "id": "Ad:ad_sake_01_2",
+   "type": "Ad",
+   "label": "Caffea borealis 2",
+   "props": {
+    "ad_id": "ad_sake_01_2",
+    "run_id": "run_sake_01",
+    "island": "US",
+    "species_name": "Caffea borealis 2",
+    "fitness": 0.88,
+    "status": "alive",
+    "generation": 0,
+    "headline": "Caffea borealis 2 — a headline"
+   }
+  },
+  {
+   "id": "Ad:ad_sake_01_3",
+   "type": "Ad",
+   "label": "Pes velox 3",
+   "props": {
+    "ad_id": "ad_sake_01_3",
+    "run_id": "run_sake_01",
+    "island": "UK",
+    "species_name": "Pes velox 3",
+    "fitness": 0.62,
+    "status": "alive",
+    "generation": 0,
+    "headline": "Pes velox 3 — a headline"
+   }
+  },
+  {
+   "id": "Ad:ad_sake_01_4",
+   "type": "Ad",
+   "label": "Caffea borealis 4",
+   "props": {
+    "ad_id": "ad_sake_01_4",
+    "run_id": "run_sake_01",
+    "island": "Japan",
+    "species_name": "Caffea borealis 4",
+    "fitness": 0.78,
+    "status": "alive",
+    "generation": 1,
+    "headline": "Caffea borealis 4 — a headline"
+   }
+  },
+  {
+   "id": "Ad:ad_sake_01_5",
+   "type": "Ad",
+   "label": "Pes velox 5",
+   "props": {
+    "ad_id": "ad_sake_01_5",
+    "run_id": "run_sake_01",
+    "island": "US",
+    "species_name": "Pes velox 5",
+    "fitness": 0.3,
+    "status": "alive",
+    "generation": 1,
+    "headline": "Pes velox 5 — a headline"
+   }
+  },
+  {
+   "id": "Ad:ad_sake_01_6",
+   "type": "Ad",
+   "label": "Vapor matutina 6",
+   "props": {
+    "ad_id": "ad_sake_01_6",
+    "run_id": "run_sake_01",
+    "island": "UK",
+    "species_name": "Vapor matutina 6",
+    "fitness": 0.94,
+    "status": "alive",
+    "generation": 1,
+    "headline": "Vapor matutina 6 — a headline"
+   }
+  },
+  {
+   "id": "Ad:ad_sake_01_7",
+   "type": "Ad",
+   "label": "Latte nocturna 7",
+   "props": {
+    "ad_id": "ad_sake_01_7",
+    "run_id": "run_sake_01",
+    "island": "Japan",
+    "species_name": "Latte nocturna 7",
+    "fitness": 0.38,
+    "status": "alive",
+    "generation": 1,
+    "headline": "Latte nocturna 7 — a headline"
+   }
+  },
+  {
+   "id": "Ad:ad_shoe_01_0",
+   "type": "Ad",
+   "label": "Solea recycla 0",
+   "props": {
+    "ad_id": "ad_shoe_01_0",
+    "run_id": "run_shoe_01",
+    "island": "UK",
+    "species_name": "Solea recycla 0",
+    "fitness": 0.45,
+    "status": "alive",
+    "generation": 0,
+    "headline": "Solea recycla 0 — a headline"
+   }
+  },
+  {
+   "id": "Ad:ad_shoe_01_1",
+   "type": "Ad",
+   "label": "Pes velox 1",
+   "props": {
+    "ad_id": "ad_shoe_01_1",
+    "run_id": "run_shoe_01",
+    "island": "Japan",
+    "species_name": "Pes velox 1",
+    "fitness": 0.67,
+    "status": "alive",
+    "generation": 0,
+    "headline": "Pes velox 1 — a headline"
+   }
+  },
+  {
+   "id": "Ad:ad_shoe_01_2",
+   "type": "Ad",
+   "label": "Sakeus hibernus 2",
+   "props": {
+    "ad_id": "ad_shoe_01_2",
+    "run_id": "run_shoe_01",
+    "island": "US",
+    "species_name": "Sakeus hibernus 2",
+    "fitness": 0.57,
+    "status": "alive",
+    "generation": 0,
+    "headline": "Sakeus hibernus 2 — a headline"
+   }
+  },
+  {
+   "id": "Ad:ad_shoe_01_3",
+   "type": "Ad",
+   "label": "Sakeus hibernus 3",
+   "props": {
+    "ad_id": "ad_shoe_01_3",
+    "run_id": "run_shoe_01",
+    "island": "UK",
+    "species_name": "Sakeus hibernus 3",
+    "fitness": 0.7,
+    "status": "alive",
+    "generation": 0,
+    "headline": "Sakeus hibernus 3 — a headline"
+   }
+  },
+  {
+   "id": "Ad:ad_shoe_01_4",
+   "type": "Ad",
+   "label": "Cursor urbanus 4",
+   "props": {
+    "ad_id": "ad_shoe_01_4",
+    "run_id": "run_shoe_01",
+    "island": "Japan",
+    "species_name": "Cursor urbanus 4",
+    "fitness": 0.76,
+    "status": "dead",
+    "generation": 1,
+    "headline": "Cursor urbanus 4 — a headline"
+   }
+  },
+  {
+   "id": "Ad:ad_shoe_01_5",
+   "type": "Ad",
+   "label": "Cursor urbanus 5",
+   "props": {
+    "ad_id": "ad_shoe_01_5",
+    "run_id": "run_shoe_01",
+    "island": "US",
+    "species_name": "Cursor urbanus 5",
+    "fitness": 0.38,
+    "status": "alive",
+    "generation": 1,
+    "headline": "Cursor urbanus 5 — a headline"
+   }
+  },
+  {
+   "id": "Ad:ad_shoe_01_6",
+   "type": "Ad",
+   "label": "Vapor matutina 6",
+   "props": {
+    "ad_id": "ad_shoe_01_6",
+    "run_id": "run_shoe_01",
+    "island": "UK",
+    "species_name": "Vapor matutina 6",
+    "fitness": 0.89,
+    "status": "alive",
+    "generation": 1,
+    "headline": "Vapor matutina 6 — a headline"
+   }
+  },
+  {
+   "id": "Ad:ad_shoe_01_7",
+   "type": "Ad",
+   "label": "Solea recycla 7",
+   "props": {
+    "ad_id": "ad_shoe_01_7",
+    "run_id": "run_shoe_01",
+    "island": "Japan",
+    "species_name": "Solea recycla 7",
+    "fitness": 0.87,
+    "status": "dead",
+    "generation": 1,
+    "headline": "Solea recycla 7 — a headline"
+   }
+  },
+  {
+   "id": "Ad:ad_shoe_02_0",
+   "type": "Ad",
+   "label": "Caffea borealis 0",
+   "props": {
+    "ad_id": "ad_shoe_02_0",
+    "run_id": "run_shoe_02",
+    "island": "UK",
+    "species_name": "Caffea borealis 0",
+    "fitness": 0.65,
+    "status": "alive",
+    "generation": 0,
+    "headline": "Caffea borealis 0 — a headline"
+   }
+  },
+  {
+   "id": "Ad:ad_shoe_02_1",
+   "type": "Ad",
+   "label": "Sakeus hibernus 1",
+   "props": {
+    "ad_id": "ad_shoe_02_1",
+    "run_id": "run_shoe_02",
+    "island": "Japan",
+    "species_name": "Sakeus hibernus 1",
+    "fitness": 0.54,
+    "status": "alive",
+    "generation": 0,
+    "headline": "Sakeus hibernus 1 — a headline"
+   }
+  },
+  {
+   "id": "Ad:ad_shoe_02_2",
+   "type": "Ad",
+   "label": "Latte nocturna 2",
+   "props": {
+    "ad_id": "ad_shoe_02_2",
+    "run_id": "run_shoe_02",
+    "island": "US",
+    "species_name": "Latte nocturna 2",
+    "fitness": 0.51,
+    "status": "dead",
+    "generation": 0,
+    "headline": "Latte nocturna 2 — a headline"
+   }
+  },
+  {
+   "id": "Ad:ad_shoe_02_3",
+   "type": "Ad",
+   "label": "Pes velox 3",
+   "props": {
+    "ad_id": "ad_shoe_02_3",
+    "run_id": "run_shoe_02",
+    "island": "UK",
+    "species_name": "Pes velox 3",
+    "fitness": 0.58,
+    "status": "dead",
+    "generation": 0,
+    "headline": "Pes velox 3 — a headline"
+   }
+  },
+  {
+   "id": "Ad:ad_shoe_02_4",
+   "type": "Ad",
+   "label": "Cursor urbanus 4",
+   "props": {
+    "ad_id": "ad_shoe_02_4",
+    "run_id": "run_shoe_02",
+    "island": "Japan",
+    "species_name": "Cursor urbanus 4",
+    "fitness": 0.68,
+    "status": "alive",
+    "generation": 1,
+    "headline": "Cursor urbanus 4 — a headline"
+   }
+  },
+  {
+   "id": "Ad:ad_shoe_02_5",
+   "type": "Ad",
+   "label": "Cursor urbanus 5",
+   "props": {
+    "ad_id": "ad_shoe_02_5",
+    "run_id": "run_shoe_02",
+    "island": "US",
+    "species_name": "Cursor urbanus 5",
+    "fitness": 0.2,
+    "status": "dead",
+    "generation": 1,
+    "headline": "Cursor urbanus 5 — a headline"
+   }
+  },
+  {
+   "id": "Ad:ad_shoe_02_6",
+   "type": "Ad",
+   "label": "Vapor matutina 6",
+   "props": {
+    "ad_id": "ad_shoe_02_6",
+    "run_id": "run_shoe_02",
+    "island": "UK",
+    "species_name": "Vapor matutina 6",
+    "fitness": 0.77,
+    "status": "alive",
+    "generation": 1,
+    "headline": "Vapor matutina 6 — a headline"
+   }
+  },
+  {
+   "id": "Ad:ad_shoe_02_7",
+   "type": "Ad",
+   "label": "Kura minima 7",
+   "props": {
+    "ad_id": "ad_shoe_02_7",
+    "run_id": "run_shoe_02",
+    "island": "Japan",
+    "species_name": "Kura minima 7",
+    "fitness": 0.46,
+    "status": "alive",
+    "generation": 1,
+    "headline": "Kura minima 7 — a headline"
+   }
+  },
+  {
+   "id": "Lesson:lsn_a1b2",
+   "type": "Lesson",
+   "label": "Quiet seasonal ritual beats hype in Japan",
+   "props": {
+    "id": "lsn_a1b2",
+    "run_id": "run_sake_01",
+    "idea": "A Kyoto craft sake brewery going abroad",
+    "island": "Japan",
+    "polarity": "works",
+    "text": "Quiet seasonal ritual beats hype in Japan",
+    "gene_key": "emotion",
+    "gene_value": "calm",
+    "wins": 5,
+    "total": 6,
+    "evidence_ad_ids": [
+     "ad_sake_01_0",
+     "ad_sake_01_1",
+     "ad_sake_01_2"
+    ],
+    "source": "llm_distilled"
+   }
+  },
+  {
+   "id": "Lesson:lsn_a583",
+   "type": "Lesson",
+   "label": "Loud discount framing gets killed by predators in Japan",
+   "props": {
+    "id": "lsn_a583",
+    "run_id": "run_sake_01",
+    "idea": "A Kyoto craft sake brewery going abroad",
+    "island": "Japan",
+    "polarity": "fails",
+    "text": "Loud discount framing gets killed by predators in Japan",
+    "gene_key": "emotion",
+    "gene_value": "urgent",
+    "wins": 0,
+    "total": 4,
+    "evidence_ad_ids": [
+     "ad_sake_01_0",
+     "ad_sake_01_1",
+     "ad_sake_01_2"
+    ],
+    "source": "llm_distilled"
+   }
+  },
+  {
+   "id": "Lesson:lsn_a954",
+   "type": "Lesson",
+   "label": "US crowds reward a clear origin story",
+   "props": {
+    "id": "lsn_a954",
+    "run_id": "run_sake_01",
+    "idea": "A Kyoto craft sake brewery going abroad",
+    "island": "US",
+    "polarity": "works",
+    "text": "US crowds reward a clear origin story",
+    "gene_key": "angle",
+    "gene_value": "made two streets away",
+    "wins": 4,
+    "total": 6,
+    "evidence_ad_ids": [
+     "ad_sake_01_0",
+     "ad_sake_01_1",
+     "ad_sake_01_2"
+    ],
+    "source": "llm_distilled"
+   }
+  },
+  {
+   "id": "Lesson:lsn_ad25",
+   "type": "Lesson",
+   "label": "Sensory close-up hooks transfer across markets",
+   "props": {
+    "id": "lsn_ad25",
+    "run_id": "run_sake_01",
+    "idea": "A Kyoto craft sake brewery going abroad",
+    "island": null,
+    "polarity": "works",
+    "text": "Sensory close-up hooks transfer across markets",
+    "gene_key": "hook",
+    "gene_value": "sensory close-up",
+    "wins": 7,
+    "total": 10,
+    "evidence_ad_ids": [
+     "ad_sake_01_0",
+     "ad_sake_01_1",
+     "ad_sake_01_2"
+    ],
+    "source": "llm_distilled"
+   }
+  },
+  {
+   "id": "Lesson:lsn_b0f6",
+   "type": "Lesson",
+   "label": "UK: understated humour wins over hard-sell",
+   "props": {
+    "id": "lsn_b0f6",
+    "run_id": "run_shoe_01",
+    "idea": "A recycled-rubber running shoe for city runners",
+    "island": "UK",
+    "polarity": "works",
+    "text": "UK: understated humour wins over hard-sell",
+    "gene_key": "emotion",
+    "gene_value": "playful",
+    "wins": 4,
+    "total": 5,
+    "evidence_ad_ids": [
+     "ad_shoe_01_0",
+     "ad_shoe_01_1",
+     "ad_shoe_01_2"
+    ],
+    "source": "llm_distilled"
+   }
+  },
+  {
+   "id": "Lesson:lsn_b4c7",
+   "type": "Lesson",
+   "label": "Health-adjacent claims die at the truth predator",
+   "props": {
+    "id": "lsn_b4c7",
+    "run_id": "run_shoe_01",
+    "idea": "A recycled-rubber running shoe for city runners",
+    "island": "US",
+    "polarity": "fails",
+    "text": "Health-adjacent claims die at the truth predator",
+    "gene_key": null,
+    "gene_value": null,
+    "wins": 0,
+    "total": 5,
+    "evidence_ad_ids": [
+     "ad_shoe_01_0",
+     "ad_shoe_01_1",
+     "ad_shoe_01_2"
+    ],
+    "source": "llm_distilled"
+   }
+  },
+  {
+   "id": "Lesson:lsn_b898",
+   "type": "Lesson",
+   "label": "Street-interview format reads as authentic",
+   "props": {
+    "id": "lsn_b898",
+    "run_id": "run_shoe_01",
+    "idea": "A recycled-rubber running shoe for city runners",
+    "island": "UK",
+    "polarity": "works",
+    "text": "Street-interview format reads as authentic",
+    "gene_key": "format",
+    "gene_value": "street interview",
+    "wins": 3,
+    "total": 4,
+    "evidence_ad_ids": [
+     "ad_shoe_01_0",
+     "ad_shoe_01_1",
+     "ad_shoe_01_2"
+    ],
+    "source": "llm_distilled"
+   }
+  },
+  {
+   "id": "Lesson:lsn_bc69",
+   "type": "Lesson",
+   "label": "Still-life product shots outperform UGC in Japan",
+   "props": {
+    "id": "lsn_bc69",
+    "run_id": "run_shoe_02",
+    "idea": "A recycled-rubber running shoe for city runners",
+    "island": "Japan",
+    "polarity": "works",
+    "text": "Still-life product shots outperform UGC in Japan",
+    "gene_key": "format",
+    "gene_value": "still life",
+    "wins": 4,
+    "total": 5,
+    "evidence_ad_ids": [
+     "ad_shoe_02_0",
+     "ad_shoe_02_1",
+     "ad_shoe_02_2"
+    ],
+    "source": "llm_distilled"
+   }
+  },
+  {
+   "id": "Lesson:lsn_c03a",
+   "type": "Lesson",
+   "label": "Before/after format feels gimmicky to US runners",
+   "props": {
+    "id": "lsn_c03a",
+    "run_id": "run_shoe_02",
+    "idea": "A recycled-rubber running shoe for city runners",
+    "island": "US",
+    "polarity": "fails",
+    "text": "Before/after format feels gimmicky to US runners",
+    "gene_key": "format",
+    "gene_value": "before/after",
+    "wins": 1,
+    "total": 6,
+    "evidence_ad_ids": [
+     "ad_shoe_02_0",
+     "ad_shoe_02_1",
+     "ad_shoe_02_2"
+    ],
+    "source": "llm_distilled"
+   }
+  },
+  {
+   "id": "Lesson:lsn_c40b",
+   "type": "Lesson",
+   "label": "Price-led CTAs never survive selection",
+   "props": {
+    "id": "lsn_c40b",
+    "run_id": "run_shoe_02",
+    "idea": "A recycled-rubber running shoe for city runners",
+    "island": null,
+    "polarity": "fails",
+    "text": "Price-led CTAs never survive selection",
+    "gene_key": null,
+    "gene_value": null,
+    "wins": 0,
+    "total": 7,
+    "evidence_ad_ids": [
+     "ad_shoe_02_0",
+     "ad_shoe_02_1",
+     "ad_shoe_02_2"
+    ],
+    "source": "llm_distilled"
+   }
+  },
+  {
+   "id": "Lesson:lsn_c7dc",
+   "type": "Lesson",
+   "label": "UK: nostalgia for local cafés drives the strongest reactions",
+   "props": {
+    "id": "lsn_c7dc",
+    "run_id": "run_fixture_demo",
+    "idea": "A London specialty café launching a winter drink",
+    "island": "UK",
+    "polarity": "works",
+    "text": "UK: nostalgia for local cafés drives the strongest reactions",
+    "gene_key": "emotion",
+    "gene_value": "nostalgic",
+    "wins": 5,
+    "total": 7,
+    "evidence_ad_ids": [
+     "ad_0001ff3c",
+     "ad_00042772",
+     "ad_000702e5"
+    ],
+    "source": "llm_distilled"
+   }
+  },
+  {
+   "id": "Lesson:lsn_cbad",
+   "type": "Lesson",
+   "label": "Japan: the seasonal-ritual angle transfers from sake to coffee",
+   "props": {
+    "id": "lsn_cbad",
+    "run_id": "run_fixture_demo",
+    "idea": "A London specialty café launching a winter drink",
+    "island": "Japan",
+    "polarity": "works",
+    "text": "Japan: the seasonal-ritual angle transfers from sake to coffee",
+    "gene_key": "angle",
+    "gene_value": "a small seasonal ritual",
+    "wins": 4,
+    "total": 5,
+    "evidence_ad_ids": [
+     "ad_0001ff3c",
+     "ad_00042772",
+     "ad_000702e5"
+    ],
+    "source": "llm_distilled"
+   }
+  },
+  {
+   "id": "Lesson:lsn_cf7e",
+   "type": "Lesson",
+   "label": "US: urgency framing loses to warmth for a café",
+   "props": {
+    "id": "lsn_cf7e",
+    "run_id": "run_fixture_demo",
+    "idea": "A London specialty café launching a winter drink",
+    "island": "US",
+    "polarity": "fails",
+    "text": "US: urgency framing loses to warmth for a café",
+    "gene_key": "emotion",
+    "gene_value": "urgent",
+    "wins": 1,
+    "total": 6,
+    "evidence_ad_ids": [
+     "ad_0001ff3c",
+     "ad_00042772",
+     "ad_000702e5"
+    ],
+    "source": "llm_distilled"
+   }
+  },
+  {
+   "id": "Lesson:lsn_d34f",
+   "type": "Lesson",
+   "label": "Night-shift workers are an overlooked, receptive audience",
+   "props": {
+    "id": "lsn_d34f",
+    "run_id": "run_fixture_demo",
+    "idea": "A London specialty café launching a winter drink",
+    "island": null,
+    "polarity": "works",
+    "text": "Night-shift workers are an overlooked, receptive audience",
+    "gene_key": "audience_lens",
+    "gene_value": "night-shift workers",
+    "wins": 3,
+    "total": 4,
+    "evidence_ad_ids": [
+     "ad_0001ff3c",
+     "ad_00042772",
+     "ad_000702e5"
+    ],
+    "source": "llm_distilled"
+   }
+  }
+ ],
+ "edges": [
+  {
+   "source": "Run:run_sake_01",
+   "target": "Idea:idea_sake",
+   "type": "EXPLORES"
+  },
+  {
+   "source": "Run:run_shoe_01",
+   "target": "Idea:idea_shoe",
+   "type": "EXPLORES"
+  },
+  {
+   "source": "Run:run_shoe_02",
+   "target": "Idea:idea_shoe",
+   "type": "EXPLORES"
+  },
+  {
+   "source": "Run:run_fixture_demo",
+   "target": "Idea:idea_latte",
+   "type": "EXPLORES"
+  },
+  {
+   "source": "Finding:fnd_0",
+   "target": "Source:src_0",
+   "type": "CITES"
+  },
+  {
+   "source": "Finding:fnd_0",
+   "target": "Source:src_5",
+   "type": "CITES"
+  },
+  {
+   "source": "Finding:fnd_0",
+   "target": "Island:UK",
+   "type": "ABOUT"
+  },
+  {
+   "source": "Run:run_sake_01",
+   "target": "Finding:fnd_0",
+   "type": "RESEARCHED"
+  },
+  {
+   "source": "Finding:fnd_1",
+   "target": "Source:src_1",
+   "type": "CITES"
+  },
+  {
+   "source": "Finding:fnd_1",
+   "target": "Island:Japan",
+   "type": "ABOUT"
+  },
+  {
+   "source": "Run:run_shoe_01",
+   "target": "Finding:fnd_1",
+   "type": "RESEARCHED"
+  },
+  {
+   "source": "Finding:fnd_2",
+   "target": "Source:src_2",
+   "type": "CITES"
+  },
+  {
+   "source": "Finding:fnd_2",
+   "target": "Island:US",
+   "type": "ABOUT"
+  },
+  {
+   "source": "Run:run_shoe_02",
+   "target": "Finding:fnd_2",
+   "type": "RESEARCHED"
+  },
+  {
+   "source": "Finding:fnd_3",
+   "target": "Source:src_3",
+   "type": "CITES"
+  },
+  {
+   "source": "Finding:fnd_3",
+   "target": "Source:src_8",
+   "type": "CITES"
+  },
+  {
+   "source": "Finding:fnd_3",
+   "target": "Island:UK",
+   "type": "ABOUT"
+  },
+  {
+   "source": "Run:run_fixture_demo",
+   "target": "Finding:fnd_3",
+   "type": "RESEARCHED"
+  },
+  {
+   "source": "Finding:fnd_4",
+   "target": "Source:src_4",
+   "type": "CITES"
+  },
+  {
+   "source": "Finding:fnd_4",
+   "target": "Island:Japan",
+   "type": "ABOUT"
+  },
+  {
+   "source": "Run:run_sake_01",
+   "target": "Finding:fnd_4",
+   "type": "RESEARCHED"
+  },
+  {
+   "source": "Finding:fnd_5",
+   "target": "Source:src_5",
+   "type": "CITES"
+  },
+  {
+   "source": "Finding:fnd_5",
+   "target": "Island:US",
+   "type": "ABOUT"
+  },
+  {
+   "source": "Run:run_shoe_01",
+   "target": "Finding:fnd_5",
+   "type": "RESEARCHED"
+  },
+  {
+   "source": "Finding:fnd_6",
+   "target": "Source:src_6",
+   "type": "CITES"
+  },
+  {
+   "source": "Finding:fnd_6",
+   "target": "Source:src_11",
+   "type": "CITES"
+  },
+  {
+   "source": "Finding:fnd_6",
+   "target": "Island:UK",
+   "type": "ABOUT"
+  },
+  {
+   "source": "Run:run_shoe_02",
+   "target": "Finding:fnd_6",
+   "type": "RESEARCHED"
+  },
+  {
+   "source": "Finding:fnd_7",
+   "target": "Source:src_7",
+   "type": "CITES"
+  },
+  {
+   "source": "Finding:fnd_7",
+   "target": "Island:Japan",
+   "type": "ABOUT"
+  },
+  {
+   "source": "Run:run_fixture_demo",
+   "target": "Finding:fnd_7",
+   "type": "RESEARCHED"
+  },
+  {
+   "source": "Finding:fnd_8",
+   "target": "Source:src_8",
+   "type": "CITES"
+  },
+  {
+   "source": "Finding:fnd_8",
+   "target": "Island:US",
+   "type": "ABOUT"
+  },
+  {
+   "source": "Run:run_sake_01",
+   "target": "Finding:fnd_8",
+   "type": "RESEARCHED"
+  },
+  {
+   "source": "Finding:fnd_9",
+   "target": "Source:src_9",
+   "type": "CITES"
+  },
+  {
+   "source": "Finding:fnd_9",
+   "target": "Source:src_2",
+   "type": "CITES"
+  },
+  {
+   "source": "Finding:fnd_9",
+   "target": "Island:UK",
+   "type": "ABOUT"
+  },
+  {
+   "source": "Run:run_shoe_01",
+   "target": "Finding:fnd_9",
+   "type": "RESEARCHED"
+  },
+  {
+   "source": "Finding:fnd_10",
+   "target": "Source:src_10",
+   "type": "CITES"
+  },
+  {
+   "source": "Finding:fnd_10",
+   "target": "Island:Japan",
+   "type": "ABOUT"
+  },
+  {
+   "source": "Run:run_shoe_02",
+   "target": "Finding:fnd_10",
+   "type": "RESEARCHED"
+  },
+  {
+   "source": "Finding:fnd_11",
+   "target": "Source:src_11",
+   "type": "CITES"
+  },
+  {
+   "source": "Finding:fnd_11",
+   "target": "Island:US",
+   "type": "ABOUT"
+  },
+  {
+   "source": "Run:run_fixture_demo",
+   "target": "Finding:fnd_11",
+   "type": "RESEARCHED"
+  },
+  {
+   "source": "Finding:fnd_12",
+   "target": "Source:src_0",
+   "type": "CITES"
+  },
+  {
+   "source": "Finding:fnd_12",
+   "target": "Source:src_5",
+   "type": "CITES"
+  },
+  {
+   "source": "Finding:fnd_12",
+   "target": "Island:UK",
+   "type": "ABOUT"
+  },
+  {
+   "source": "Run:run_sake_01",
+   "target": "Finding:fnd_12",
+   "type": "RESEARCHED"
+  },
+  {
+   "source": "Finding:fnd_13",
+   "target": "Source:src_1",
+   "type": "CITES"
+  },
+  {
+   "source": "Finding:fnd_13",
+   "target": "Island:Japan",
+   "type": "ABOUT"
+  },
+  {
+   "source": "Run:run_shoe_01",
+   "target": "Finding:fnd_13",
+   "type": "RESEARCHED"
+  },
+  {
+   "source": "Finding:fnd_14",
+   "target": "Source:src_2",
+   "type": "CITES"
+  },
+  {
+   "source": "Finding:fnd_14",
+   "target": "Island:US",
+   "type": "ABOUT"
+  },
+  {
+   "source": "Run:run_shoe_02",
+   "target": "Finding:fnd_14",
+   "type": "RESEARCHED"
+  },
+  {
+   "source": "Finding:fnd_15",
+   "target": "Source:src_3",
+   "type": "CITES"
+  },
+  {
+   "source": "Finding:fnd_15",
+   "target": "Source:src_8",
+   "type": "CITES"
+  },
+  {
+   "source": "Finding:fnd_15",
+   "target": "Island:UK",
+   "type": "ABOUT"
+  },
+  {
+   "source": "Run:run_fixture_demo",
+   "target": "Finding:fnd_15",
+   "type": "RESEARCHED"
+  },
+  {
+   "source": "Finding:fnd_16",
+   "target": "Source:src_4",
+   "type": "CITES"
+  },
+  {
+   "source": "Finding:fnd_16",
+   "target": "Island:Japan",
+   "type": "ABOUT"
+  },
+  {
+   "source": "Run:run_sake_01",
+   "target": "Finding:fnd_16",
+   "type": "RESEARCHED"
+  },
+  {
+   "source": "Finding:fnd_17",
+   "target": "Source:src_5",
+   "type": "CITES"
+  },
+  {
+   "source": "Finding:fnd_17",
+   "target": "Island:US",
+   "type": "ABOUT"
+  },
+  {
+   "source": "Run:run_shoe_01",
+   "target": "Finding:fnd_17",
+   "type": "RESEARCHED"
+  },
+  {
+   "source": "Competitor:Pret A Manger",
+   "target": "Island:UK",
+   "type": "ACTIVE_IN"
+  },
+  {
+   "source": "Run:run_sake_01",
+   "target": "Competitor:Pret A Manger",
+   "type": "RESEARCHED"
+  },
+  {
+   "source": "Competitor:Starbucks Reserve",
+   "target": "Island:Japan",
+   "type": "ACTIVE_IN"
+  },
+  {
+   "source": "Run:run_shoe_01",
+   "target": "Competitor:Starbucks Reserve",
+   "type": "RESEARCHED"
+  },
+  {
+   "source": "Competitor:Doutor",
+   "target": "Island:US",
+   "type": "ACTIVE_IN"
+  },
+  {
+   "source": "Run:run_shoe_02",
+   "target": "Competitor:Doutor",
+   "type": "RESEARCHED"
+  },
+  {
+   "source": "Competitor:Allbirds",
+   "target": "Island:UK",
+   "type": "ACTIVE_IN"
+  },
+  {
+   "source": "Run:run_fixture_demo",
+   "target": "Competitor:Allbirds",
+   "type": "RESEARCHED"
+  },
+  {
+   "source": "Competitor:Dassai",
+   "target": "Island:Japan",
+   "type": "ACTIVE_IN"
+  },
+  {
+   "source": "Run:run_sake_01",
+   "target": "Competitor:Dassai",
+   "type": "RESEARCHED"
+  },
+  {
+   "source": "IslandProfile:run_shoe_01:UK",
+   "target": "Island:UK",
+   "type": "ABOUT"
+  },
+  {
+   "source": "Run:run_shoe_01",
+   "target": "IslandProfile:run_shoe_01:UK",
+   "type": "RESEARCHED"
+  },
+  {
+   "source": "IslandProfile:run_shoe_01:Japan",
+   "target": "Island:Japan",
+   "type": "ABOUT"
+  },
+  {
+   "source": "Run:run_shoe_01",
+   "target": "IslandProfile:run_shoe_01:Japan",
+   "type": "RESEARCHED"
+  },
+  {
+   "source": "IslandProfile:run_shoe_02:UK",
+   "target": "Island:UK",
+   "type": "ABOUT"
+  },
+  {
+   "source": "Run:run_shoe_02",
+   "target": "IslandProfile:run_shoe_02:UK",
+   "type": "RESEARCHED"
+  },
+  {
+   "source": "IslandProfile:run_shoe_02:Japan",
+   "target": "Island:Japan",
+   "type": "ABOUT"
+  },
+  {
+   "source": "Run:run_shoe_02",
+   "target": "IslandProfile:run_shoe_02:Japan",
+   "type": "RESEARCHED"
+  },
+  {
+   "source": "IslandProfile:run_fixture_demo:UK",
+   "target": "Island:UK",
+   "type": "ABOUT"
+  },
+  {
+   "source": "Run:run_fixture_demo",
+   "target": "IslandProfile:run_fixture_demo:UK",
+   "type": "RESEARCHED"
+  },
+  {
+   "source": "IslandProfile:run_fixture_demo:Japan",
+   "target": "Island:Japan",
+   "type": "ABOUT"
+  },
+  {
+   "source": "Run:run_fixture_demo",
+   "target": "IslandProfile:run_fixture_demo:Japan",
+   "type": "RESEARCHED"
+  },
+  {
+   "source": "Ad:ad_0001ff3c",
+   "target": "Island:UK",
+   "type": "ON_ISLAND"
+  },
+  {
+   "source": "Run:run_fixture_demo",
+   "target": "Ad:ad_0001ff3c",
+   "type": "BRED"
+  },
+  {
+   "source": "Ad:ad_0001ff3c",
+   "target": "Gene:emotion=nostalgic",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_0001ff3c",
+   "target": "Gene:format=before/after",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_0001ff3c",
+   "target": "Finding:fnd_9",
+   "type": "INSPIRED_BY"
+  },
+  {
+   "source": "Ad:ad_00042772",
+   "target": "Island:UK",
+   "type": "ON_ISLAND"
+  },
+  {
+   "source": "Run:run_fixture_demo",
+   "target": "Ad:ad_00042772",
+   "type": "BRED"
+  },
+  {
+   "source": "Ad:ad_00042772",
+   "target": "Gene:emotion=urgent",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_00042772",
+   "target": "Gene:angle=a small seasonal ritual",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_00042772",
+   "target": "Finding:fnd_6",
+   "type": "INSPIRED_BY"
+  },
+  {
+   "source": "Ad:ad_000702e5",
+   "target": "Island:Japan",
+   "type": "ON_ISLAND"
+  },
+  {
+   "source": "Run:run_fixture_demo",
+   "target": "Ad:ad_000702e5",
+   "type": "BRED"
+  },
+  {
+   "source": "Ad:ad_000702e5",
+   "target": "Gene:audience_lens=night-shift workers",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_000702e5",
+   "target": "Gene:angle=a small seasonal ritual",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_000702e5",
+   "target": "Finding:fnd_2",
+   "type": "INSPIRED_BY"
+  },
+  {
+   "source": "Ad:ad_000a17eb",
+   "target": "Island:Japan",
+   "type": "ON_ISLAND"
+  },
+  {
+   "source": "Run:run_fixture_demo",
+   "target": "Ad:ad_000a17eb",
+   "type": "BRED"
+  },
+  {
+   "source": "Ad:ad_000a17eb",
+   "target": "Gene:format=before/after",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_000a17eb",
+   "target": "Gene:format=UGC testimonial",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_000a17eb",
+   "target": "Finding:fnd_5",
+   "type": "INSPIRED_BY"
+  },
+  {
+   "source": "Ad:ad_000dabc9",
+   "target": "Island:US",
+   "type": "ON_ISLAND"
+  },
+  {
+   "source": "Run:run_fixture_demo",
+   "target": "Ad:ad_000dabc9",
+   "type": "BRED"
+  },
+  {
+   "source": "Ad:ad_000dabc9",
+   "target": "Gene:audience_lens=night-shift workers",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_000dabc9",
+   "target": "Gene:emotion=playful",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_00105972",
+   "target": "Island:US",
+   "type": "ON_ISLAND"
+  },
+  {
+   "source": "Run:run_fixture_demo",
+   "target": "Ad:ad_00105972",
+   "type": "BRED"
+  },
+  {
+   "source": "Ad:ad_00105972",
+   "target": "Gene:hook=sensory close-up",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_00105972",
+   "target": "Gene:audience_lens=night-shift workers",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_00134967",
+   "target": "Island:UK",
+   "type": "ON_ISLAND"
+  },
+  {
+   "source": "Run:run_fixture_demo",
+   "target": "Ad:ad_00134967",
+   "type": "BRED"
+  },
+  {
+   "source": "Ad:ad_00134967",
+   "target": "Gene:format=street interview",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_00134967",
+   "target": "Gene:audience_lens=weekend runners",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_001656f1",
+   "target": "Island:UK",
+   "type": "ON_ISLAND"
+  },
+  {
+   "source": "Run:run_fixture_demo",
+   "target": "Ad:ad_001656f1",
+   "type": "BRED"
+  },
+  {
+   "source": "Ad:ad_001656f1",
+   "target": "Gene:audience_lens=weekend runners",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_001656f1",
+   "target": "Gene:emotion=playful",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_001656f1",
+   "target": "Finding:fnd_6",
+   "type": "INSPIRED_BY"
+  },
+  {
+   "source": "Ad:ad_0019f4ca",
+   "target": "Island:Japan",
+   "type": "ON_ISLAND"
+  },
+  {
+   "source": "Run:run_fixture_demo",
+   "target": "Ad:ad_0019f4ca",
+   "type": "BRED"
+  },
+  {
+   "source": "Ad:ad_0019f4ca",
+   "target": "Gene:format=UGC testimonial",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_0019f4ca",
+   "target": "Gene:hook=question",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_001c0098",
+   "target": "Island:Japan",
+   "type": "ON_ISLAND"
+  },
+  {
+   "source": "Run:run_fixture_demo",
+   "target": "Ad:ad_001c0098",
+   "type": "BRED"
+  },
+  {
+   "source": "Ad:ad_001c0098",
+   "target": "Gene:hook=sensory close-up",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_001c0098",
+   "target": "Gene:emotion=calm",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_001c0098",
+   "target": "Finding:fnd_2",
+   "type": "INSPIRED_BY"
+  },
+  {
+   "source": "Ad:ad_000702e5",
+   "target": "Ad:ad_001c0098",
+   "type": "PARENT_OF"
+  },
+  {
+   "source": "Ad:ad_001fae23",
+   "target": "Island:US",
+   "type": "ON_ISLAND"
+  },
+  {
+   "source": "Run:run_fixture_demo",
+   "target": "Ad:ad_001fae23",
+   "type": "BRED"
+  },
+  {
+   "source": "Ad:ad_001fae23",
+   "target": "Gene:angle=made two streets away",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_001fae23",
+   "target": "Gene:emotion=playful",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_0022d1ae",
+   "target": "Island:US",
+   "type": "ON_ISLAND"
+  },
+  {
+   "source": "Run:run_fixture_demo",
+   "target": "Ad:ad_0022d1ae",
+   "type": "BRED"
+  },
+  {
+   "source": "Ad:ad_0022d1ae",
+   "target": "Gene:format=still life",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_0022d1ae",
+   "target": "Gene:audience_lens=commuters",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_0022d1ae",
+   "target": "Finding:fnd_16",
+   "type": "INSPIRED_BY"
+  },
+  {
+   "source": "Ad:ad_0014751c",
+   "target": "Island:UK",
+   "type": "ON_ISLAND"
+  },
+  {
+   "source": "Run:run_fixture_demo",
+   "target": "Ad:ad_0014751c",
+   "type": "BRED"
+  },
+  {
+   "source": "Ad:ad_0014751c",
+   "target": "Gene:angle=a small seasonal ritual",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_0014751c",
+   "target": "Gene:angle=a small seasonal ritual",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_001550c2",
+   "target": "Island:UK",
+   "type": "ON_ISLAND"
+  },
+  {
+   "source": "Run:run_fixture_demo",
+   "target": "Ad:ad_001550c2",
+   "type": "BRED"
+  },
+  {
+   "source": "Ad:ad_001550c2",
+   "target": "Gene:format=before/after",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_001550c2",
+   "target": "Gene:emotion=nostalgic",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_001550c2",
+   "target": "Finding:fnd_1",
+   "type": "INSPIRED_BY"
+  },
+  {
+   "source": "Ad:ad_sake_01_0",
+   "target": "Island:UK",
+   "type": "ON_ISLAND"
+  },
+  {
+   "source": "Run:run_sake_01",
+   "target": "Ad:ad_sake_01_0",
+   "type": "BRED"
+  },
+  {
+   "source": "Ad:ad_sake_01_0",
+   "target": "Gene:hook=question",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_sake_01_0",
+   "target": "Gene:format=street interview",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_sake_01_1",
+   "target": "Island:Japan",
+   "type": "ON_ISLAND"
+  },
+  {
+   "source": "Run:run_sake_01",
+   "target": "Ad:ad_sake_01_1",
+   "type": "BRED"
+  },
+  {
+   "source": "Ad:ad_sake_01_1",
+   "target": "Gene:format=UGC testimonial",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_sake_01_1",
+   "target": "Gene:angle=a small seasonal ritual",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_sake_01_1",
+   "target": "Finding:fnd_8",
+   "type": "INSPIRED_BY"
+  },
+  {
+   "source": "Ad:ad_sake_01_2",
+   "target": "Island:US",
+   "type": "ON_ISLAND"
+  },
+  {
+   "source": "Run:run_sake_01",
+   "target": "Ad:ad_sake_01_2",
+   "type": "BRED"
+  },
+  {
+   "source": "Ad:ad_sake_01_2",
+   "target": "Gene:angle=a small seasonal ritual",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_sake_01_2",
+   "target": "Gene:emotion=nostalgic",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_sake_01_2",
+   "target": "Gene:emotion=urgent",
+   "type": "KILLED_BY"
+  },
+  {
+   "source": "Ad:ad_sake_01_3",
+   "target": "Island:UK",
+   "type": "ON_ISLAND"
+  },
+  {
+   "source": "Run:run_sake_01",
+   "target": "Ad:ad_sake_01_3",
+   "type": "BRED"
+  },
+  {
+   "source": "Ad:ad_sake_01_3",
+   "target": "Gene:emotion=playful",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_sake_01_3",
+   "target": "Gene:emotion=playful",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_sake_01_3",
+   "target": "Finding:fnd_10",
+   "type": "INSPIRED_BY"
+  },
+  {
+   "source": "Ad:ad_sake_01_4",
+   "target": "Island:Japan",
+   "type": "ON_ISLAND"
+  },
+  {
+   "source": "Run:run_sake_01",
+   "target": "Ad:ad_sake_01_4",
+   "type": "BRED"
+  },
+  {
+   "source": "Ad:ad_sake_01_4",
+   "target": "Gene:audience_lens=weekend runners",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_sake_01_4",
+   "target": "Gene:format=street interview",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_sake_01_4",
+   "target": "Finding:fnd_1",
+   "type": "INSPIRED_BY"
+  },
+  {
+   "source": "Ad:ad_sake_01_3",
+   "target": "Ad:ad_sake_01_4",
+   "type": "PARENT_OF"
+  },
+  {
+   "source": "Ad:ad_sake_01_5",
+   "target": "Island:US",
+   "type": "ON_ISLAND"
+  },
+  {
+   "source": "Run:run_sake_01",
+   "target": "Ad:ad_sake_01_5",
+   "type": "BRED"
+  },
+  {
+   "source": "Ad:ad_sake_01_5",
+   "target": "Gene:angle=a small seasonal ritual",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_sake_01_5",
+   "target": "Gene:emotion=nostalgic",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_sake_01_3",
+   "target": "Ad:ad_sake_01_5",
+   "type": "PARENT_OF"
+  },
+  {
+   "source": "Ad:ad_sake_01_6",
+   "target": "Island:UK",
+   "type": "ON_ISLAND"
+  },
+  {
+   "source": "Run:run_sake_01",
+   "target": "Ad:ad_sake_01_6",
+   "type": "BRED"
+  },
+  {
+   "source": "Ad:ad_sake_01_6",
+   "target": "Gene:hook=question",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_sake_01_6",
+   "target": "Gene:format=still life",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_sake_01_6",
+   "target": "Finding:fnd_13",
+   "type": "INSPIRED_BY"
+  },
+  {
+   "source": "Ad:ad_sake_01_3",
+   "target": "Ad:ad_sake_01_6",
+   "type": "PARENT_OF"
+  },
+  {
+   "source": "Ad:ad_sake_01_6",
+   "target": "Gene:angle=a small seasonal ritual",
+   "type": "KILLED_BY"
+  },
+  {
+   "source": "Ad:ad_sake_01_7",
+   "target": "Island:Japan",
+   "type": "ON_ISLAND"
+  },
+  {
+   "source": "Run:run_sake_01",
+   "target": "Ad:ad_sake_01_7",
+   "type": "BRED"
+  },
+  {
+   "source": "Ad:ad_sake_01_7",
+   "target": "Gene:angle=a small seasonal ritual",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_sake_01_7",
+   "target": "Gene:audience_lens=commuters",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_sake_01_7",
+   "target": "Finding:fnd_11",
+   "type": "INSPIRED_BY"
+  },
+  {
+   "source": "Ad:ad_sake_01_3",
+   "target": "Ad:ad_sake_01_7",
+   "type": "PARENT_OF"
+  },
+  {
+   "source": "Ad:ad_shoe_01_0",
+   "target": "Island:UK",
+   "type": "ON_ISLAND"
+  },
+  {
+   "source": "Run:run_shoe_01",
+   "target": "Ad:ad_shoe_01_0",
+   "type": "BRED"
+  },
+  {
+   "source": "Ad:ad_shoe_01_0",
+   "target": "Gene:format=still life",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_shoe_01_0",
+   "target": "Gene:emotion=urgent",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_shoe_01_0",
+   "target": "Finding:fnd_17",
+   "type": "INSPIRED_BY"
+  },
+  {
+   "source": "Ad:ad_shoe_01_1",
+   "target": "Island:Japan",
+   "type": "ON_ISLAND"
+  },
+  {
+   "source": "Run:run_shoe_01",
+   "target": "Ad:ad_shoe_01_1",
+   "type": "BRED"
+  },
+  {
+   "source": "Ad:ad_shoe_01_1",
+   "target": "Gene:angle=a small seasonal ritual",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_shoe_01_1",
+   "target": "Gene:emotion=urgent",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_shoe_01_2",
+   "target": "Island:US",
+   "type": "ON_ISLAND"
+  },
+  {
+   "source": "Run:run_shoe_01",
+   "target": "Ad:ad_shoe_01_2",
+   "type": "BRED"
+  },
+  {
+   "source": "Ad:ad_shoe_01_2",
+   "target": "Gene:hook=question",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_shoe_01_2",
+   "target": "Gene:angle=made two streets away",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_shoe_01_2",
+   "target": "Finding:fnd_3",
+   "type": "INSPIRED_BY"
+  },
+  {
+   "source": "Ad:ad_shoe_01_2",
+   "target": "Gene:format=still life",
+   "type": "KILLED_BY"
+  },
+  {
+   "source": "Ad:ad_shoe_01_3",
+   "target": "Island:UK",
+   "type": "ON_ISLAND"
+  },
+  {
+   "source": "Run:run_shoe_01",
+   "target": "Ad:ad_shoe_01_3",
+   "type": "BRED"
+  },
+  {
+   "source": "Ad:ad_shoe_01_3",
+   "target": "Gene:audience_lens=commuters",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_shoe_01_3",
+   "target": "Gene:format=street interview",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_shoe_01_4",
+   "target": "Island:Japan",
+   "type": "ON_ISLAND"
+  },
+  {
+   "source": "Run:run_shoe_01",
+   "target": "Ad:ad_shoe_01_4",
+   "type": "BRED"
+  },
+  {
+   "source": "Ad:ad_shoe_01_4",
+   "target": "Gene:format=before/after",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_shoe_01_4",
+   "target": "Gene:audience_lens=commuters",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_shoe_01_4",
+   "target": "Finding:fnd_13",
+   "type": "INSPIRED_BY"
+  },
+  {
+   "source": "Ad:ad_shoe_01_3",
+   "target": "Ad:ad_shoe_01_4",
+   "type": "PARENT_OF"
+  },
+  {
+   "source": "Ad:ad_shoe_01_5",
+   "target": "Island:US",
+   "type": "ON_ISLAND"
+  },
+  {
+   "source": "Run:run_shoe_01",
+   "target": "Ad:ad_shoe_01_5",
+   "type": "BRED"
+  },
+  {
+   "source": "Ad:ad_shoe_01_5",
+   "target": "Gene:format=still life",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_shoe_01_5",
+   "target": "Gene:emotion=calm",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_shoe_01_3",
+   "target": "Ad:ad_shoe_01_5",
+   "type": "PARENT_OF"
+  },
+  {
+   "source": "Ad:ad_shoe_01_6",
+   "target": "Island:UK",
+   "type": "ON_ISLAND"
+  },
+  {
+   "source": "Run:run_shoe_01",
+   "target": "Ad:ad_shoe_01_6",
+   "type": "BRED"
+  },
+  {
+   "source": "Ad:ad_shoe_01_6",
+   "target": "Gene:audience_lens=weekend runners",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_shoe_01_6",
+   "target": "Gene:angle=made two streets away",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_shoe_01_6",
+   "target": "Finding:fnd_13",
+   "type": "INSPIRED_BY"
+  },
+  {
+   "source": "Ad:ad_shoe_01_3",
+   "target": "Ad:ad_shoe_01_6",
+   "type": "PARENT_OF"
+  },
+  {
+   "source": "Ad:ad_shoe_01_6",
+   "target": "Gene:audience_lens=night-shift workers",
+   "type": "KILLED_BY"
+  },
+  {
+   "source": "Ad:ad_shoe_01_7",
+   "target": "Island:Japan",
+   "type": "ON_ISLAND"
+  },
+  {
+   "source": "Run:run_shoe_01",
+   "target": "Ad:ad_shoe_01_7",
+   "type": "BRED"
+  },
+  {
+   "source": "Ad:ad_shoe_01_7",
+   "target": "Gene:emotion=urgent",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_shoe_01_7",
+   "target": "Gene:emotion=calm",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_shoe_01_7",
+   "target": "Finding:fnd_1",
+   "type": "INSPIRED_BY"
+  },
+  {
+   "source": "Ad:ad_shoe_01_3",
+   "target": "Ad:ad_shoe_01_7",
+   "type": "PARENT_OF"
+  },
+  {
+   "source": "Ad:ad_shoe_02_0",
+   "target": "Island:UK",
+   "type": "ON_ISLAND"
+  },
+  {
+   "source": "Run:run_shoe_02",
+   "target": "Ad:ad_shoe_02_0",
+   "type": "BRED"
+  },
+  {
+   "source": "Ad:ad_shoe_02_0",
+   "target": "Gene:emotion=urgent",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_shoe_02_0",
+   "target": "Gene:emotion=urgent",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_shoe_02_0",
+   "target": "Finding:fnd_12",
+   "type": "INSPIRED_BY"
+  },
+  {
+   "source": "Ad:ad_shoe_02_1",
+   "target": "Island:Japan",
+   "type": "ON_ISLAND"
+  },
+  {
+   "source": "Run:run_shoe_02",
+   "target": "Ad:ad_shoe_02_1",
+   "type": "BRED"
+  },
+  {
+   "source": "Ad:ad_shoe_02_1",
+   "target": "Gene:format=still life",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_shoe_02_1",
+   "target": "Gene:audience_lens=weekend runners",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_shoe_02_2",
+   "target": "Island:US",
+   "type": "ON_ISLAND"
+  },
+  {
+   "source": "Run:run_shoe_02",
+   "target": "Ad:ad_shoe_02_2",
+   "type": "BRED"
+  },
+  {
+   "source": "Ad:ad_shoe_02_2",
+   "target": "Gene:emotion=playful",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_shoe_02_2",
+   "target": "Gene:hook=sensory close-up",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_shoe_02_2",
+   "target": "Gene:emotion=urgent",
+   "type": "KILLED_BY"
+  },
+  {
+   "source": "Ad:ad_shoe_02_3",
+   "target": "Island:UK",
+   "type": "ON_ISLAND"
+  },
+  {
+   "source": "Run:run_shoe_02",
+   "target": "Ad:ad_shoe_02_3",
+   "type": "BRED"
+  },
+  {
+   "source": "Ad:ad_shoe_02_3",
+   "target": "Gene:emotion=playful",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_shoe_02_3",
+   "target": "Gene:audience_lens=night-shift workers",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_shoe_02_3",
+   "target": "Finding:fnd_1",
+   "type": "INSPIRED_BY"
+  },
+  {
+   "source": "Ad:ad_shoe_02_4",
+   "target": "Island:Japan",
+   "type": "ON_ISLAND"
+  },
+  {
+   "source": "Run:run_shoe_02",
+   "target": "Ad:ad_shoe_02_4",
+   "type": "BRED"
+  },
+  {
+   "source": "Ad:ad_shoe_02_4",
+   "target": "Gene:format=street interview",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_shoe_02_4",
+   "target": "Gene:angle=made two streets away",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_shoe_02_4",
+   "target": "Finding:fnd_7",
+   "type": "INSPIRED_BY"
+  },
+  {
+   "source": "Ad:ad_shoe_02_3",
+   "target": "Ad:ad_shoe_02_4",
+   "type": "PARENT_OF"
+  },
+  {
+   "source": "Ad:ad_shoe_02_5",
+   "target": "Island:US",
+   "type": "ON_ISLAND"
+  },
+  {
+   "source": "Run:run_shoe_02",
+   "target": "Ad:ad_shoe_02_5",
+   "type": "BRED"
+  },
+  {
+   "source": "Ad:ad_shoe_02_5",
+   "target": "Gene:format=still life",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_shoe_02_5",
+   "target": "Gene:emotion=calm",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_shoe_02_5",
+   "target": "Finding:fnd_16",
+   "type": "INSPIRED_BY"
+  },
+  {
+   "source": "Ad:ad_shoe_02_3",
+   "target": "Ad:ad_shoe_02_5",
+   "type": "PARENT_OF"
+  },
+  {
+   "source": "Ad:ad_shoe_02_6",
+   "target": "Island:UK",
+   "type": "ON_ISLAND"
+  },
+  {
+   "source": "Run:run_shoe_02",
+   "target": "Ad:ad_shoe_02_6",
+   "type": "BRED"
+  },
+  {
+   "source": "Ad:ad_shoe_02_6",
+   "target": "Gene:hook=sensory close-up",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_shoe_02_6",
+   "target": "Gene:angle=made two streets away",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_shoe_02_3",
+   "target": "Ad:ad_shoe_02_6",
+   "type": "PARENT_OF"
+  },
+  {
+   "source": "Ad:ad_shoe_02_6",
+   "target": "Gene:audience_lens=night-shift workers",
+   "type": "KILLED_BY"
+  },
+  {
+   "source": "Ad:ad_shoe_02_7",
+   "target": "Island:Japan",
+   "type": "ON_ISLAND"
+  },
+  {
+   "source": "Run:run_shoe_02",
+   "target": "Ad:ad_shoe_02_7",
+   "type": "BRED"
+  },
+  {
+   "source": "Ad:ad_shoe_02_7",
+   "target": "Gene:format=street interview",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_shoe_02_7",
+   "target": "Gene:format=street interview",
+   "type": "HAS_GENE"
+  },
+  {
+   "source": "Ad:ad_shoe_02_7",
+   "target": "Finding:fnd_12",
+   "type": "INSPIRED_BY"
+  },
+  {
+   "source": "Ad:ad_shoe_02_3",
+   "target": "Ad:ad_shoe_02_7",
+   "type": "PARENT_OF"
+  },
+  {
+   "source": "Run:run_sake_01",
+   "target": "Lesson:lsn_a1b2",
+   "type": "LEARNED"
+  },
+  {
+   "source": "Lesson:lsn_a1b2",
+   "target": "Island:Japan",
+   "type": "ABOUT"
+  },
+  {
+   "source": "Lesson:lsn_a1b2",
+   "target": "Ad:ad_sake_01_0",
+   "type": "EVIDENCED_BY"
+  },
+  {
+   "source": "Lesson:lsn_a1b2",
+   "target": "Ad:ad_sake_01_1",
+   "type": "EVIDENCED_BY"
+  },
+  {
+   "source": "Lesson:lsn_a1b2",
+   "target": "Ad:ad_sake_01_2",
+   "type": "EVIDENCED_BY"
+  },
+  {
+   "source": "Lesson:lsn_a1b2",
+   "target": "Gene:emotion=calm",
+   "type": "ABOUT_GENE"
+  },
+  {
+   "source": "Run:run_sake_01",
+   "target": "Lesson:lsn_a583",
+   "type": "LEARNED"
+  },
+  {
+   "source": "Lesson:lsn_a583",
+   "target": "Island:Japan",
+   "type": "ABOUT"
+  },
+  {
+   "source": "Lesson:lsn_a583",
+   "target": "Ad:ad_sake_01_0",
+   "type": "EVIDENCED_BY"
+  },
+  {
+   "source": "Lesson:lsn_a583",
+   "target": "Ad:ad_sake_01_1",
+   "type": "EVIDENCED_BY"
+  },
+  {
+   "source": "Lesson:lsn_a583",
+   "target": "Ad:ad_sake_01_2",
+   "type": "EVIDENCED_BY"
+  },
+  {
+   "source": "Lesson:lsn_a583",
+   "target": "Gene:emotion=urgent",
+   "type": "ABOUT_GENE"
+  },
+  {
+   "source": "Run:run_sake_01",
+   "target": "Lesson:lsn_a954",
+   "type": "LEARNED"
+  },
+  {
+   "source": "Lesson:lsn_a954",
+   "target": "Island:US",
+   "type": "ABOUT"
+  },
+  {
+   "source": "Lesson:lsn_a954",
+   "target": "Ad:ad_sake_01_0",
+   "type": "EVIDENCED_BY"
+  },
+  {
+   "source": "Lesson:lsn_a954",
+   "target": "Ad:ad_sake_01_1",
+   "type": "EVIDENCED_BY"
+  },
+  {
+   "source": "Lesson:lsn_a954",
+   "target": "Ad:ad_sake_01_2",
+   "type": "EVIDENCED_BY"
+  },
+  {
+   "source": "Lesson:lsn_a954",
+   "target": "Gene:angle=made two streets away",
+   "type": "ABOUT_GENE"
+  },
+  {
+   "source": "Run:run_sake_01",
+   "target": "Lesson:lsn_ad25",
+   "type": "LEARNED"
+  },
+  {
+   "source": "Lesson:lsn_ad25",
+   "target": "Ad:ad_sake_01_0",
+   "type": "EVIDENCED_BY"
+  },
+  {
+   "source": "Lesson:lsn_ad25",
+   "target": "Ad:ad_sake_01_1",
+   "type": "EVIDENCED_BY"
+  },
+  {
+   "source": "Lesson:lsn_ad25",
+   "target": "Ad:ad_sake_01_2",
+   "type": "EVIDENCED_BY"
+  },
+  {
+   "source": "Lesson:lsn_ad25",
+   "target": "Gene:hook=sensory close-up",
+   "type": "ABOUT_GENE"
+  },
+  {
+   "source": "Run:run_shoe_01",
+   "target": "Lesson:lsn_b0f6",
+   "type": "LEARNED"
+  },
+  {
+   "source": "Lesson:lsn_b0f6",
+   "target": "Island:UK",
+   "type": "ABOUT"
+  },
+  {
+   "source": "Lesson:lsn_b0f6",
+   "target": "Ad:ad_shoe_01_0",
+   "type": "EVIDENCED_BY"
+  },
+  {
+   "source": "Lesson:lsn_b0f6",
+   "target": "Ad:ad_shoe_01_1",
+   "type": "EVIDENCED_BY"
+  },
+  {
+   "source": "Lesson:lsn_b0f6",
+   "target": "Ad:ad_shoe_01_2",
+   "type": "EVIDENCED_BY"
+  },
+  {
+   "source": "Lesson:lsn_b0f6",
+   "target": "Gene:emotion=playful",
+   "type": "ABOUT_GENE"
+  },
+  {
+   "source": "Run:run_shoe_01",
+   "target": "Lesson:lsn_b4c7",
+   "type": "LEARNED"
+  },
+  {
+   "source": "Lesson:lsn_b4c7",
+   "target": "Island:US",
+   "type": "ABOUT"
+  },
+  {
+   "source": "Lesson:lsn_b4c7",
+   "target": "Ad:ad_shoe_01_0",
+   "type": "EVIDENCED_BY"
+  },
+  {
+   "source": "Lesson:lsn_b4c7",
+   "target": "Ad:ad_shoe_01_1",
+   "type": "EVIDENCED_BY"
+  },
+  {
+   "source": "Lesson:lsn_b4c7",
+   "target": "Ad:ad_shoe_01_2",
+   "type": "EVIDENCED_BY"
+  },
+  {
+   "source": "Run:run_shoe_01",
+   "target": "Lesson:lsn_b898",
+   "type": "LEARNED"
+  },
+  {
+   "source": "Lesson:lsn_b898",
+   "target": "Island:UK",
+   "type": "ABOUT"
+  },
+  {
+   "source": "Lesson:lsn_b898",
+   "target": "Ad:ad_shoe_01_0",
+   "type": "EVIDENCED_BY"
+  },
+  {
+   "source": "Lesson:lsn_b898",
+   "target": "Ad:ad_shoe_01_1",
+   "type": "EVIDENCED_BY"
+  },
+  {
+   "source": "Lesson:lsn_b898",
+   "target": "Ad:ad_shoe_01_2",
+   "type": "EVIDENCED_BY"
+  },
+  {
+   "source": "Lesson:lsn_b898",
+   "target": "Gene:format=street interview",
+   "type": "ABOUT_GENE"
+  },
+  {
+   "source": "Run:run_shoe_02",
+   "target": "Lesson:lsn_bc69",
+   "type": "LEARNED"
+  },
+  {
+   "source": "Lesson:lsn_bc69",
+   "target": "Island:Japan",
+   "type": "ABOUT"
+  },
+  {
+   "source": "Lesson:lsn_bc69",
+   "target": "Ad:ad_shoe_02_0",
+   "type": "EVIDENCED_BY"
+  },
+  {
+   "source": "Lesson:lsn_bc69",
+   "target": "Ad:ad_shoe_02_1",
+   "type": "EVIDENCED_BY"
+  },
+  {
+   "source": "Lesson:lsn_bc69",
+   "target": "Ad:ad_shoe_02_2",
+   "type": "EVIDENCED_BY"
+  },
+  {
+   "source": "Lesson:lsn_bc69",
+   "target": "Gene:format=still life",
+   "type": "ABOUT_GENE"
+  },
+  {
+   "source": "Run:run_shoe_02",
+   "target": "Lesson:lsn_c03a",
+   "type": "LEARNED"
+  },
+  {
+   "source": "Lesson:lsn_c03a",
+   "target": "Island:US",
+   "type": "ABOUT"
+  },
+  {
+   "source": "Lesson:lsn_c03a",
+   "target": "Ad:ad_shoe_02_0",
+   "type": "EVIDENCED_BY"
+  },
+  {
+   "source": "Lesson:lsn_c03a",
+   "target": "Ad:ad_shoe_02_1",
+   "type": "EVIDENCED_BY"
+  },
+  {
+   "source": "Lesson:lsn_c03a",
+   "target": "Ad:ad_shoe_02_2",
+   "type": "EVIDENCED_BY"
+  },
+  {
+   "source": "Lesson:lsn_c03a",
+   "target": "Gene:format=before/after",
+   "type": "ABOUT_GENE"
+  },
+  {
+   "source": "Run:run_shoe_02",
+   "target": "Lesson:lsn_c40b",
+   "type": "LEARNED"
+  },
+  {
+   "source": "Lesson:lsn_c40b",
+   "target": "Ad:ad_shoe_02_0",
+   "type": "EVIDENCED_BY"
+  },
+  {
+   "source": "Lesson:lsn_c40b",
+   "target": "Ad:ad_shoe_02_1",
+   "type": "EVIDENCED_BY"
+  },
+  {
+   "source": "Lesson:lsn_c40b",
+   "target": "Ad:ad_shoe_02_2",
+   "type": "EVIDENCED_BY"
+  },
+  {
+   "source": "Run:run_fixture_demo",
+   "target": "Lesson:lsn_c7dc",
+   "type": "LEARNED"
+  },
+  {
+   "source": "Lesson:lsn_c7dc",
+   "target": "Island:UK",
+   "type": "ABOUT"
+  },
+  {
+   "source": "Lesson:lsn_c7dc",
+   "target": "Ad:ad_0001ff3c",
+   "type": "EVIDENCED_BY"
+  },
+  {
+   "source": "Lesson:lsn_c7dc",
+   "target": "Ad:ad_00042772",
+   "type": "EVIDENCED_BY"
+  },
+  {
+   "source": "Lesson:lsn_c7dc",
+   "target": "Ad:ad_000702e5",
+   "type": "EVIDENCED_BY"
+  },
+  {
+   "source": "Lesson:lsn_c7dc",
+   "target": "Gene:emotion=nostalgic",
+   "type": "ABOUT_GENE"
+  },
+  {
+   "source": "Run:run_fixture_demo",
+   "target": "Lesson:lsn_cbad",
+   "type": "LEARNED"
+  },
+  {
+   "source": "Lesson:lsn_cbad",
+   "target": "Island:Japan",
+   "type": "ABOUT"
+  },
+  {
+   "source": "Lesson:lsn_cbad",
+   "target": "Ad:ad_0001ff3c",
+   "type": "EVIDENCED_BY"
+  },
+  {
+   "source": "Lesson:lsn_cbad",
+   "target": "Ad:ad_00042772",
+   "type": "EVIDENCED_BY"
+  },
+  {
+   "source": "Lesson:lsn_cbad",
+   "target": "Ad:ad_000702e5",
+   "type": "EVIDENCED_BY"
+  },
+  {
+   "source": "Lesson:lsn_cbad",
+   "target": "Gene:angle=a small seasonal ritual",
+   "type": "ABOUT_GENE"
+  },
+  {
+   "source": "Run:run_fixture_demo",
+   "target": "Lesson:lsn_cf7e",
+   "type": "LEARNED"
+  },
+  {
+   "source": "Lesson:lsn_cf7e",
+   "target": "Island:US",
+   "type": "ABOUT"
+  },
+  {
+   "source": "Lesson:lsn_cf7e",
+   "target": "Ad:ad_0001ff3c",
+   "type": "EVIDENCED_BY"
+  },
+  {
+   "source": "Lesson:lsn_cf7e",
+   "target": "Ad:ad_00042772",
+   "type": "EVIDENCED_BY"
+  },
+  {
+   "source": "Lesson:lsn_cf7e",
+   "target": "Ad:ad_000702e5",
+   "type": "EVIDENCED_BY"
+  },
+  {
+   "source": "Lesson:lsn_cf7e",
+   "target": "Gene:emotion=urgent",
+   "type": "ABOUT_GENE"
+  },
+  {
+   "source": "Run:run_fixture_demo",
+   "target": "Lesson:lsn_d34f",
+   "type": "LEARNED"
+  },
+  {
+   "source": "Lesson:lsn_d34f",
+   "target": "Ad:ad_0001ff3c",
+   "type": "EVIDENCED_BY"
+  },
+  {
+   "source": "Lesson:lsn_d34f",
+   "target": "Ad:ad_00042772",
+   "type": "EVIDENCED_BY"
+  },
+  {
+   "source": "Lesson:lsn_d34f",
+   "target": "Ad:ad_000702e5",
+   "type": "EVIDENCED_BY"
+  },
+  {
+   "source": "Lesson:lsn_d34f",
+   "target": "Gene:audience_lens=night-shift workers",
+   "type": "ABOUT_GENE"
+  },
+  {
+   "source": "Ad:ad_00134967",
+   "target": "Lesson:lsn_c40b",
+   "type": "USED_LESSON"
+  },
+  {
+   "source": "Ad:ad_0019f4ca",
+   "target": "Lesson:lsn_a583",
+   "type": "USED_LESSON"
+  },
+  {
+   "source": "Ad:ad_shoe_01_0",
+   "target": "Lesson:lsn_ad25",
+   "type": "USED_LESSON"
+  },
+  {
+   "source": "Ad:ad_shoe_01_1",
+   "target": "Lesson:lsn_ad25",
+   "type": "USED_LESSON"
+  },
+  {
+   "source": "Ad:ad_shoe_01_4",
+   "target": "Lesson:lsn_ad25",
+   "type": "USED_LESSON"
+  },
+  {
+   "source": "Ad:ad_shoe_01_7",
+   "target": "Lesson:lsn_a583",
+   "type": "USED_LESSON"
+  },
+  {
+   "source": "Ad:ad_shoe_02_0",
+   "target": "Lesson:lsn_b0f6",
+   "type": "USED_LESSON"
+  },
+  {
+   "source": "Ad:ad_shoe_02_1",
+   "target": "Lesson:lsn_ad25",
+   "type": "USED_LESSON"
+  },
+  {
+   "source": "Ad:ad_shoe_02_2",
+   "target": "Lesson:lsn_b4c7",
+   "type": "USED_LESSON"
+  },
+  {
+   "source": "Ad:ad_shoe_02_3",
+   "target": "Lesson:lsn_b898",
+   "type": "USED_LESSON"
+  },
+  {
+   "source": "Ad:ad_shoe_02_4",
+   "target": "Lesson:lsn_a583",
+   "type": "USED_LESSON"
+  },
+  {
+   "source": "Ad:ad_shoe_02_5",
+   "target": "Lesson:lsn_b4c7",
+   "type": "USED_LESSON"
+  },
+  {
+   "source": "Ad:ad_shoe_02_6",
+   "target": "Lesson:lsn_b898",
+   "type": "USED_LESSON"
+  }
+ ],
+ "cypher": "MATCH (n) WHERE n:Idea OR n:Run OR n:Lesson OR n:Finding OR n:Source OR n:Competitor OR n:Ad OR n:Gene OR n:Island OR n:IslandProfile\nWITH n LIMIT $limit\nOPTIONAL MATCH (n)-[r]->(m)\nRETURN n, r, m",
+ "ms": 38.4,
+ "backend": "turingdb",
+ "counts": {
+  "Island": 3,
+  "Idea": 3,
+  "Run": 4,
+  "Gene": 15,
+  "Source": 12,
+  "Finding": 18,
+  "Competitor": 5,
+  "IslandProfile": 6,
+  "Ad": 38,
+  "Lesson": 14
+ },
+ "fixture": true
+}

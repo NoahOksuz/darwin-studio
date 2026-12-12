@@ -4,6 +4,7 @@ import { adsOfGen, islandsOf } from '../state/reducer'
 import { AdCard, FeedTicker, SourceBadge } from '../components/bits'
 import { ISLAND_SUBTITLE, islandColor } from '../theme'
 import { primaryFitness } from '../types'
+import { dot2, numberWord } from '../components/dna'
 
 export function WallScreen() {
   const { state } = useRun()
@@ -21,11 +22,16 @@ export function WallScreen() {
   return (
     <div className="wall">
       <div className="row wrap" style={{ gap: '1rem' }}>
-        <h1 style={{ fontSize: '2.2rem' }}>Generation {viewGen}</h1>
-        <span className="phase">{gen?.status === 'committed' ? 'committed to the gene bank' : state.phase}</span>
+        <div className="col" style={{ gap: '0.3rem' }}>
+          <span className="mono-meta">
+            Generation {viewGen} · {gen?.status === 'committed' ? 'committed to the gene bank' : state.phase}
+          </span>
+          <h1 className="sentence">
+            {ads.length ? `${numberWord(ads.length)} ads on the wall. ${numberWord(ads.filter((a) => a.status === 'alive' || a.status === 'rescued').length)} still breathing.` : 'The wall is waiting for its first generation.'}
+          </h1>
+        </div>
         <span className="spacer" />
         <div className="gen-timeline">
-          <span className="caps muted">Timeline</span>
           {gens.map((g) => (
             <button key={g} className={'sm' + (g === viewGen ? ' on' : '')} onClick={() => setPinned(g)}>
               Gen {g}
@@ -45,14 +51,14 @@ export function WallScreen() {
           const j = judging[isl]
           return (
             <div className="island-col" key={isl}>
-              <div className="island-head" style={{ borderColor: islandColor(isl) }}>
-                <h2 style={{ color: islandColor(isl) }}>{isl}</h2>
+              <div className="island-head" style={{ ['--ic' as string]: islandColor(isl) }}>
+                <h2>{isl}</h2>
                 <span className="small faint serif" style={{ fontStyle: 'italic' }}>
                   {ISLAND_SUBTITLE[isl] ?? 'island'}
                 </span>
                 <span className="spacer" />
                 <span className="small muted">
-                  {alive.length}/{list.length} alive · best {Math.round(best * 100)}
+                  {alive.length}/{list.length} alive · best {dot2(best)}
                 </span>
               </div>
               {j && (

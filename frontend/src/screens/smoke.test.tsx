@@ -12,6 +12,9 @@ import { IslandsScreen } from './IslandsScreen'
 import { GraveyardScreen } from './GraveyardScreen'
 import { FinalsScreen } from './FinalsScreen'
 import { WinnerScreen } from './WinnerScreen'
+import { GenebankScreen } from './GenebankScreen'
+import graphFixture from '../dev/graphFixture.json'
+import { NODE_TYPES } from '../components/ForceGraph'
 import { BreederPanel } from '../components/BreederPanel'
 import { AdModal } from '../components/AdModal'
 
@@ -33,7 +36,7 @@ function render(node: React.ReactNode, upto = events.length) {
 describe('screens render from fixture state', () => {
   for (const upto of [1, 12, 40, 60, 120, events.length]) {
     it(`renders all screens after ${upto} events`, () => {
-      for (const el of [<ResearchScreen />, <WallScreen />, <TreeScreen />, <IslandsScreen />, <GraveyardScreen />, <FinalsScreen />, <WinnerScreen />, <BreederPanel />]) {
+      for (const el of [<ResearchScreen />, <WallScreen />, <TreeScreen />, <IslandsScreen />, <GraveyardScreen />, <FinalsScreen />, <WinnerScreen />, <GenebankScreen />, <BreederPanel />]) {
         expect(render(el, upto).length).toBeGreaterThan(50)
       }
     })
@@ -57,5 +60,22 @@ describe('screens render from fixture state', () => {
   it('ad modal renders for every ad', () => {
     const s = reduceAll(events)
     for (const id of Object.keys(s.ads)) expect(render(<AdModal adId={id} onClose={() => {}} />)).toContain(s.ads[id].species_name)
+  })
+  it('cross-idea memory shows up on research, ad modal, wall and winner', () => {
+    const s = reduceAll(events)
+    expect(render(<ResearchScreen />)).toContain('Learned from earlier runs')
+    expect(render(<ResearchScreen />)).toContain('simulated-crowd evidence')
+    const used = Object.values(s.ads).find((a) => (a.lessons_used ?? []).length > 0)!
+    expect(render(<AdModal adId={used.id} onClose={() => {}} />)).toContain('Lessons used')
+    expect(render(<WinnerScreen />)).toContain('What this run taught the studio')
+    expect(render(<WallScreen />, 140)).toContain('🧬')
+    expect(render(<GenebankScreen />)).toContain('The gene bank')
+  })
+  it('graph fixture covers every node type with valid edges', () => {
+    const g = graphFixture as unknown as { nodes: { id: string; type: string }[]; edges: { source: string; target: string }[] }
+    const ids = new Set(g.nodes.map((n) => n.id))
+    for (const t of NODE_TYPES) expect(g.nodes.some((n) => n.type === t)).toBe(true)
+    for (const e of g.edges) expect(ids.has(e.source) && ids.has(e.target)).toBe(true)
+    expect(g.nodes.length).toBeGreaterThan(100)
   })
 })

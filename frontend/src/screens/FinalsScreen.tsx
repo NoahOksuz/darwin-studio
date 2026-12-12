@@ -3,6 +3,8 @@ import { QRCodeSVG } from 'qrcode.react'
 import { useNavigate } from 'react-router-dom'
 import { api } from '../api'
 import { useRun } from '../state/context'
+import { CrowdHelix, dot2 } from '../components/dna'
+import { crowdBuckets } from './TreeScreen'
 import type { RunState } from '../state/reducer'
 import { SOURCE_LABELS, primaryFitness, primaryFitnessKind, type Ad } from '../types'
 import { fmtPct, islandColor } from '../theme'
@@ -65,10 +67,10 @@ export function FinalsScreen() {
   return (
     <div className="col" style={{ gap: '1rem' }}>
       <div className="row wrap">
-        <h1 style={{ fontSize: '2.2rem' }}>Finals</h1>
-        <span className="muted serif" style={{ fontStyle: 'italic', fontSize: '1.2rem' }}>
-          Did the simulated crowd's favourite survive real people?
-        </span>
+        <div className="col" style={{ gap: '0.3rem' }}>
+          <span className="mono-meta">Finals · simulated crowd vs brox twins vs the room</span>
+          <h1 className="sentence">Did the simulated crowd's favourite survive real people?</h1>
+        </div>
         <span className="spacer" />
         {f.voting_open && <span className="pill ok">voting open</span>}
         {!readOnly && (
@@ -109,11 +111,12 @@ export function FinalsScreen() {
             const votes = f.votes[label] ?? 0
             const c = islandColor(ad.island)
             return (
-              <div key={ad.id} className="panel col" style={{ borderTop: `5px solid ${c}`, gap: '0.7rem' }}>
+              <div key={ad.id} className={'panel col finalist-card' + (ad.id === state.winnerId ? ' won' : '')} style={{ gap: '0.8rem' }}>
                 <div className="row" style={{ alignItems: 'flex-start' }}>
                   <span className="big-label">{label}</span>
                   <div className="grow">
-                    <div className="species" style={{ color: c, fontSize: '1.2rem', cursor: 'pointer' }} onClick={() => openAd(ad.id)}>
+                    <div className="mono-meta row" style={{ gap: '0.4rem', cursor: 'pointer' }} onClick={() => openAd(ad.id)}>
+                      <span className="dot" style={{ background: c }} />
                       {ad.species_name}
                     </div>
                     <div className="tiny faint">
@@ -124,7 +127,7 @@ export function FinalsScreen() {
                 <div style={{ display: 'grid', gridTemplateColumns: '150px 1fr', gap: '0.8rem' }}>
                   <AdVisual ad={ad} brand={state.brief.brand} scale={0.45} />
                   <div>
-                    <div style={{ fontWeight: 700, fontSize: '1.1rem', lineHeight: 1.2 }}>{ad.headline}</div>
+                    <div className="serif" style={{ fontSize: '1.45rem', lineHeight: 1.1, letterSpacing: '-0.01em' }}>{ad.headline}</div>
                     <div className="small muted" style={{ marginTop: '0.3rem' }}>
                       {ad.script}
                     </div>
@@ -135,15 +138,31 @@ export function FinalsScreen() {
                   <h4>Simulated crowd (MiroFish or LLM panel)</h4>
                   <div className="row" style={{ justifyContent: 'space-between' }}>
                     <SourceBadge kind={kind} label={kind ? SOURCE_LABELS[kind] : 'not judged'} simulated />
-                    <b style={{ fontSize: '1.6rem' }}>{kind ? fmtPct(primaryFitness(ad)) : '—'}</b>
+                    <b className="score-n">{kind ? dot2(primaryFitness(ad)) : '—'}</b>
                   </div>
+                  {(() => {
+                    const cb = crowdBuckets(state, ad.id)
+                    return cb.buckets.some((b) => b.n) ? (
+                      <>
+                        <CrowdHelix buckets={cb.buckets} height={60} />
+                        <div className="legend" style={{ fontSize: 12 }}>
+                          {cb.buckets.map((b) => (
+                            <span key={b.label}>
+                              <i style={{ background: b.tone === 'amber' ? 'var(--amber)' : b.tone === 'violet' ? 'var(--violet)' : 'var(--grey)' }} />
+                              {b.n} {b.label}
+                            </span>
+                          ))}
+                        </div>
+                      </>
+                    ) : null
+                  })()}
                 </div>
                 <div className="score-col">
                   <h4>brox twins (real-person twins)</h4>
                   {bx ? (
                     <div className="row" style={{ justifyContent: 'space-between' }}>
                       <SourceBadge kind="brox" label={f.brox_source === 'manual' ? SOURCE_LABELS.brox_manual : SOURCE_LABELS.brox} simulated={false} />
-                      <b style={{ fontSize: '1.6rem' }}>{fmtPct(bx.score)}</b>
+                      <b className="score-n">{dot2(bx.score)}</b>
                     </div>
                   ) : (
                     <div className="faint serif" style={{ fontStyle: 'italic' }}>
@@ -255,7 +274,7 @@ export function FinalsScreen() {
           ) : (
             <div className="reveal" style={{ width: '100%' }}>
               <div className="caps muted">Simulated crowd's favourite</div>
-              <h2 className="species" style={{ color: islandColor(crowdFav?.island) }}>
+              <h2 className="serif">
                 {crowdFav ? `${labelOf[crowdFav.id]} · ${crowdFav.species_name}` : '—'}
               </h2>
               <div className="row" style={{ justifyContent: 'center', gap: '3rem', margin: '1rem 0' }}>

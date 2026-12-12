@@ -13,6 +13,7 @@ import {
 import { HealthBadges, useHealth } from '../components/bits'
 import { islandColor } from '../theme'
 import { useAction } from '../components/useAction'
+import { Finch } from '../components/dna'
 
 const ALL_ISLANDS = ['UK', 'Japan', 'US']
 
@@ -77,20 +78,28 @@ export function BriefScreen() {
 
   return (
     <div className="brief-page">
-      <div className="row hero" style={{ alignItems: 'flex-end' }}>
-        <div>
-          <h1>Darwin Studio</h1>
-          <div className="sub">We don't generate an ad. We breed one.</div>
-        </div>
-        <span className="spacer" />
+      <header className="brief-nav">
+        <Link to="/" className="brand">
+          <Finch size={28} />
+          <span>Darwin Studio</span>
+        </Link>
+        <nav aria-label="Main">
+          <Link to="/">Home</Link>
+          <a href="#runs">Recorded runs</a>
+          <Link to="/dev">Offline demo</Link>
+        </nav>
         <HealthBadges health={health} error={healthErr} />
+      </header>
+      <div className="hero">
+        <div className="mono-meta">New brief · one idea in, one ad out</div>
+        <h1>We don't generate an ad. We breed one.</h1>
       </div>
 
       <div className="brief-grid">
         <div className="col" style={{ gap: '1rem' }}>
           <div className="panel idea-panel">
             <div className="row" style={{ marginBottom: '0.6rem' }}>
-              <h2 className="idea-q">What's the idea?</h2>
+              <h2 className="idea-q">What do you want to launch?</h2>
               <span className="spacer" />
               {defaultsNote && <span className="pill warn">{defaultsNote}</span>}
             </div>
@@ -106,7 +115,7 @@ export function BriefScreen() {
               }}
             />
             <div className="row wrap" style={{ marginTop: '0.6rem', gap: '0.4rem' }}>
-              <span className="tiny faint caps">try</span>
+              <span className="mono-meta">try</span>
               {EXAMPLES.map((x) => (
                 <button key={x} className="sm chip" onClick={() => setIdea(x)}>
                   {x}
@@ -120,7 +129,7 @@ export function BriefScreen() {
             </div>
             <div className="row" style={{ marginTop: '1rem' }}>
               <button className="primary big breed-btn" disabled={act.busy || islands.length === 0} onClick={start}>
-                {act.busy ? 'Starting…' : 'Breed it →'}
+                {act.busy ? 'Starting…' : 'Start run'}
               </button>
               <span className="muted small">
                 {islands.length} islands × {pop} ads × {gens} generations
@@ -145,7 +154,8 @@ export function BriefScreen() {
                   <span>Islands (markets)</span>
                   <div className="row" style={{ gap: '1.2rem' }}>
                     {ALL_ISLANDS.map((isl) => (
-                      <label className="check" key={isl} style={{ color: islandColor(isl), fontWeight: 700, fontSize: '1.1rem' }}>
+                      <label className="check" key={isl} style={{ fontWeight: 600, fontSize: '1rem' }}>
+                        <span className="dot" style={{ background: islandColor(isl) }} />
                         <input
                           type="checkbox"
                           checked={islands.includes(isl)}
@@ -236,21 +246,21 @@ export function BriefScreen() {
 
         <div className="col">
           <div className="panel">
-            <h2 style={{ marginBottom: '0.6rem' }}>Recorded runs</h2>
+            <h2 id="runs" style={{ marginBottom: '0.8rem' }}>Recorded runs</h2>
             {runsErr && <div className="faint small">Could not list runs ({runsErr}).</div>}
             {runs && runs.length === 0 && <div className="faint">No runs yet.</div>}
             <div className="col" style={{ gap: '0.4rem', maxHeight: '28rem', overflow: 'auto' }}>
               {runs?.map((r) => (
                 <div key={r.id} className="row" style={{ borderBottom: '1px solid var(--line)', paddingBottom: '0.4rem' }}>
                   <div className="grow">
-                    <div className="mono">{r.id}</div>
+                    <div className="mono" style={{ color: 'var(--ink)' }}>{r.id}</div>
                     <div className="tiny muted">
                       {titleOf(r)} · {r.status}
                       {r.created_at ? ` · ${new Date(r.created_at * 1000).toLocaleString()}` : ''}
                       {r.parent_run_id ? ` · fork of ${r.parent_run_id}` : ''}
                     </div>
                   </div>
-                  <button className="sm" onClick={() => navigate(`/run/${r.id}`)}>
+                  <button className="sm ghost" onClick={() => navigate(`/run/${r.id}`)}>
                     Open
                   </button>
                   {r.recorded !== false && (
