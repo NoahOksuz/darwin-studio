@@ -342,3 +342,67 @@ describe('displayJudge maps legacy judge strings', () => {
     expect(displayJudge(null)).toBe('')
   })
 })
+
+describe('winner video scripts + voice (CONTRACT §13)', () => {
+  const mk = (seq: number, type: string, data: Record<string, unknown>): Event =>
+    ({ seq, ts: seq, run_id: 'r', type, data }) as unknown as Event
+  const script = (id: string, n: number) => ({
+    id,
+    ad_id: 'ad_w',
+    run_id: 'r',
+    n,
+    title: `Script ${n}`,
+    concept: 'c',
+    target: 't',
+    duration_s: 20,
+    scenes: [{ idx: 0, start_s: 0, end_s: 20, shot: 's', camera: 'c', on_screen_text: '', visual_prompt: 'v', motion_prompt: 'm' }],
+    voiceover: { text: 'hello', language: 'en' },
+    voice_spec: { gender: 'female', age: 'young', accent: 'british RP', language: 'en', delivery: 'warm', pace: 'medium', energy: 3, notes: '' },
+    music_mood: 'soft',
+    rationale: 'r',
+    created_by: 'claude',
+  })
+  const choice = { script_id: 'scr_2', provider: 'elevenlabs', voice_id: 'v1', name: 'Alice', gender: 'female', age: 'young', accent: 'british', language: 'en', descriptive: 'warm', use_case: 'narration', preview_url: 'https://x/p.mp3', match_score: 0.9, why: 'fits', candidates: [] }
+  const asset = { kind: 'audio', url: '/runs/r/assets/scr_2_vo.mp3', model: 'elevenlabs:eleven_multilingual_v2', prompt: '', cost_usd: 0.01 }
+
+  it('builds run.scripts from the five events', () => {
+    const s = reduceAll([
+      mk(0, 'scripts_generated', { ad_id: 'ad_w', scripts: [script('scr_1', 1), script('scr_2', 2)] }),
+      mk(1, 'script_scored', { ad_id: 'ad_w', score: { script_id: 'scr_1', island: 'UK', crowd: 0.5, jev: 0.6, fitness: 0.55, top_quotes: [] } }),
+      mk(2, 'script_scored', { ad_id: 'ad_w', score: { script_id: 'scr_2', island: 'UK', crowd: 0.8, jev: 0.7, fitness: 0.75, top_quotes: ['yes'] } }),
+      mk(3, 'script_selected', { ad_id: 'ad_w', script_id: 'scr_2', by: 'crowd+jev', reason: 'best fitness' }),
+      mk(4, 'voice_matched', { ad_id: 'ad_w', script_id: 'scr_2', choice }),
+      mk(5, 'voiceover_rendered', { ad_id: 'ad_w', script_id: 'scr_2', asset }),
+    ])
+    const x = s.scripts.ad_w
+    expect(x.scripts.map((sc) => sc.id)).toEqual(['scr_1', 'scr_2'])
+    expect(x.scores.scr_2.fitness).toBe(0.75)
+    expect(x.selected).toBe('scr_2')
+    expect(x.selected_by).toBe('crowd+jev')
+    expect(x.voice.scr_2.name).toBe('Alice')
+    expect(x.voiceovers.scr_2.kind).toBe('audio')
+    expect(s.humanLog).toHaveLength(0)
+  })
+
+  it('a human override replaces the selection and is logged; re-generation replaces by id', () => {
+    const s = reduceAll([
+      mk(0, 'scripts_generated', { ad_id: 'ad_w', scripts: [script('scr_1', 1), script('scr_2', 2)] }),
+      mk(1, 'script_selected', { ad_id: 'ad_w', script_id: 'scr_2', by: 'crowd+jev', reason: '' }),
+      mk(2, 'script_selected', { ad_id: 'ad_w', script_id: 'scr_1', by: 'human', reason: 'calmer voice' }),
+      mk(3, 'scripts_generated', { ad_id: 'ad_w', scripts: [{ ...script('scr_1', 1), title: 'New' }] }),
+    ])
+    const x = s.scripts.ad_w
+    expect(x.selected).toBe('scr_1')
+    expect(x.selected_by).toBe('human')
+    expect(x.selected_reason).toBe('calmer voice')
+    expect(x.scripts).toHaveLength(2)
+    expect(x.scripts.find((sc) => sc.id === 'scr_1')?.title).toBe('New')
+    expect(s.humanLog.map((h) => h.type)).toEqual(['script_selected'])
+  })
+
+  it('ignores events without an ad id and starts empty', () => {
+    expect(initialState().scripts).toEqual({})
+    const s = reduceAll([mk(0, 'script_scored', { score: { script_id: 'scr_1' } })])
+    expect(s.scripts).toEqual({})
+  })
+})

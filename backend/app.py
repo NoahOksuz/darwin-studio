@@ -132,6 +132,18 @@ class WinnerVideoBody(BaseModel):
     confirm_over_budget: bool = False
 
 
+class WinnerScriptsBody(BaseModel):   # CONTRACT §13
+    ad_id: Optional[str] = None      # default: the run's winner, else the finals leader
+    n: int = Field(default=10, ge=1, le=10)
+    force: bool = False              # regenerate even if this ad already has scripts (spends again)
+
+
+class SelectScriptBody(BaseModel):
+    ad_id: str
+    script_id: str
+    reason: str = ""
+
+
 class ImportBody(BaseModel):
     text: str
 
@@ -186,9 +198,13 @@ async def health() -> dict:
     except Exception as e:  # never 500 the health check
         log.warning("health failed: %s", e)
         h = {"ok": False, "error": "health check failed"}
+    try:
+        h["elevenlabs"] = bool(get_settings().eleven_key_present)  # presence flag only (voice-over, §13)
+    except Exception:
+        h["elevenlabs"] = False
     # whitelist: never leak anything key-like
     allowed = {"ok", "llm", "mock_llm", "fal", "mirofish", "firecrawl", "genebank", "demo_pacing", "error",
-               "research_provider"}
+               "research_provider", "elevenlabs"}
     return {k: v for k, v in h.items() if k in allowed}
 
 
@@ -454,6 +470,84 @@ async def winner_video(run_id: str, body: Optional[WinnerVideoBody] = None) -> A
         return JSONResponse({"ok": False, "needs_confirmation": True, "estimated_usd": est}, status_code=409)
     m.start_winner_video(run_id, aid, force=body.force)
     return {"ok": True, "cached": False, "estimated_usd": est, "estimate": info["estimate"], "ad_id": aid}
+
+
+# --------------------------------------------------------------------------- winner video scripts + voice (§13)
+_script_tasks: dict[str, asyncio.Task] = {}  # run_id -> the running scripts pipeline / override
+
+
+def _scripts_running(run_id: str) -> bool:
+    t = _script_tasks.get(run_id)
+    return t is not None and not t.done()
+
+
+def _launch_scripts(run_id: str, coro_fn: Any, what: str) -> None:
+    from backend import scripts_gen
+
+    m = mgr()
+
+    async def emit(t: str, data: dict) -> Any:
+        return await m._emit(run_id, t, data)
+
+    async def _bg() -> None:
+        try:
+            await coro_fn(emit)
+        except Exception as e:
+            log.warning("scripts %s failed for %s: %s", what, run_id, e)
+            if isinstance(e, scripts_gen.ScriptsPipelineError):
+                return  # the pipeline already emitted its {step: "failed"} log
+            try:
+                await emit("log", {"level": "warn", "scripts": {"step": "failed", "done": 0, "total": 0},
+                                   "message": f"Scripts: {what} failed — {type(e).__name__}: {str(e)[:200]}"})
+            except Exception:
+                pass
+
+    _script_tasks[run_id] = asyncio.create_task(_bg(), name=f"scripts-{what}-{run_id}")
+
+
+@app.post("/api/runs/{run_id}/winner/scripts")
+async def winner_scripts(run_id: str, body: Optional[WinnerScriptsBody] = None) -> Any:
+    """Generate 10 x 20 s scripts for the winner, score them (twins + Jev), auto-select, match + render one voice."""
+    from backend import scripts_gen
+
+    body = body or WinnerScriptsBody()
+    m = mgr()
+    run = await m.get(run_id)
+    events = m.eventlog(run_id).events
+    aid = body.ad_id or scripts_gen.default_ad_id(run, events)
+    if not aid:
+        raise runner_mod.ConflictError("no winner yet: finish the run first (or pass ad_id)")
+    if aid not in run.ads:
+        raise KeyError(f"unknown ad {aid}")
+    if _scripts_running(run_id):
+        return JSONResponse({"ok": False, "error": "a scripts job is already running", "running": True}, status_code=409)
+    entry = run.scripts.get(aid)
+    if entry is not None and entry.scripts and not body.force:
+        return {"ok": True, "ad_id": aid, "cached": True, "selected": entry.selected}
+    run_dir = get_settings().runs_dir / run_id
+    _launch_scripts(run_id, lambda emit: scripts_gen.run_pipeline(
+        run, m.llm, emit, run_dir, ad_id=aid, n=body.n, events=list(m.eventlog(run_id).events)), "generation")
+    return {"ok": True, "ad_id": aid, "cached": False}
+
+
+@app.post("/api/runs/{run_id}/winner/scripts/select")
+async def winner_scripts_select(run_id: str, body: SelectScriptBody) -> Any:
+    """Human override: re-select a script, re-match its voice and render its voice-over (background)."""
+    from backend import scripts_gen
+
+    m = mgr()
+    run = await m.get(run_id)
+    entry = run.scripts.get(body.ad_id)
+    if entry is None or not entry.scripts:
+        raise KeyError(f"no scripts for ad {body.ad_id}")
+    if body.script_id not in {s.id for s in entry.scripts}:
+        raise KeyError(f"unknown script {body.script_id}")
+    if _scripts_running(run_id):
+        return JSONResponse({"ok": False, "error": "a scripts job is already running", "running": True}, status_code=409)
+    run_dir = get_settings().runs_dir / run_id
+    _launch_scripts(run_id, lambda emit: scripts_gen.human_select(
+        run, m.llm, emit, run_dir, ad_id=body.ad_id, script_id=body.script_id, reason=body.reason), "override")
+    return {"ok": True, "ad_id": body.ad_id, "script_id": body.script_id}
 
 
 # --------------------------------------------------------------------------- finals & vote

@@ -16,8 +16,10 @@ import type {
   ResearchDossier,
   RunStatus,
   Twin,
+  AdScripts,
+  VideoScript,
 } from '../types'
-import { DEFAULT_BRIEF, DEFAULT_SETTINGS, EMPTY_FINALS, emptyDossier, ensembleFitness } from '../types'
+import { DEFAULT_BRIEF, DEFAULT_SETTINGS, EMPTY_FINALS, emptyDossier, ensembleFitness, emptyAdScripts } from '../types'
 
 /** UI-only: live progress of one research query (research_started plan + research_query updates). */
 export interface ResearchQuery {
@@ -111,6 +113,8 @@ export interface LogLine {
   generation?: number
   /** winner 20 s video ad progress (backend/render/video_ad.py) */
   winner_video?: { step?: string; done?: number; total?: number }
+  /** CONTRACT §13: winner video scripts progress (generation / scoring / voice) */
+  scripts?: { step?: string; done?: number; total?: number }
 }
 
 /** UI-only (CONTRACT §10): one twin's reaction to one ad in this run (twin_reacted) */
@@ -182,6 +186,8 @@ export interface RunState {
   jev_feasibility: JevFeasibility | null
   /** CONTRACT §11 (UI-only): Jev's per-ad verdicts (jev_scored), ad id -> verdict */
   jev: Record<string, JevAdVerdict>
+  /** CONTRACT §13: winner video scripts per ad (scripts_generated / script_scored / script_selected / voice_matched / voiceover_rendered) */
+  scripts: Record<string, AdScripts>
 }
 
 export function initialState(runId = ''): RunState {
@@ -233,7 +239,15 @@ export function initialState(runId = ''): RunState {
     twinReactions: {},
     jev_feasibility: null,
     jev: {},
+    scripts: {},
   }
+}
+
+/** CONTRACT §13: patch run.scripts[ad_id] (created on first use). */
+function patchScripts(s: RunState, adId: string, f: (x: AdScripts) => AdScripts): RunState {
+  if (!adId) return s
+  const cur = s.scripts[adId] ?? emptyAdScripts()
+  return { ...s, scripts: { ...s.scripts, [adId]: f(cur) } }
 }
 
 function lessonList(x: unknown): Lesson[] {
@@ -354,6 +368,11 @@ export function reduce(prev: RunState, ev: Event): RunState {
       if (Array.isArray(run.lessons) && run.lessons.length) s.lessons = lessonList(run.lessons)
       if (run.twins && typeof run.twins === 'object' && Object.keys(run.twins).length) s.twins = { ...s.twins, ...run.twins }
       if (run.jev_feasibility && typeof run.jev_feasibility === 'object') s.jev_feasibility = run.jev_feasibility
+      if (run.scripts && typeof run.scripts === 'object') {
+        const sc: Record<string, AdScripts> = {}
+        for (const [k, v] of Object.entries(run.scripts as Record<string, Partial<AdScripts>>)) sc[k] = { ...emptyAdScripts(), ...v }
+        s.scripts = { ...s.scripts, ...sc }
+      }
       break
     }
     // ---------------------------------------------------------------- persistent crowd twins (CONTRACT §10 v4)
@@ -909,11 +928,44 @@ export function reduce(prev: RunState, ev: Event): RunState {
       }
       if (d.winner_video && typeof d.winner_video === 'object') line.winner_video = d.winner_video
       else if (d.winner_video === true) line.winner_video = {}
+      if (d.scripts && typeof d.scripts === 'object' && !Array.isArray(d.scripts)) line.scripts = d.scripts
+      else if (d.scripts === true) line.scripts = {}
       const logs = [...s.logs, line]
       s = { ...s, logs: logs.length > LOG_CAP ? logs.slice(-LOG_CAP) : logs }
       if (d.fatal === true) s.status = 'error' // mirrors state.py (CONTRACT §7)
       break
     }
+    // ---------------------------------------------------------------- winner video scripts + voice (CONTRACT §13)
+    case 'scripts_generated': {
+      const incoming: VideoScript[] = Array.isArray(d.scripts) ? d.scripts : []
+      s = patchScripts(s, d.ad_id, (x) => {
+        // a re-generation (force) replaces scripts with the same id, keeps the rest
+        const ids = new Set(incoming.map((sc) => sc.id))
+        return { ...x, scripts: [...x.scripts.filter((sc) => !ids.has(sc.id)), ...incoming] }
+      })
+      break
+    }
+    case 'script_scored': {
+      const score = d.score
+      if (score?.script_id) s = patchScripts(s, d.ad_id, (x) => ({ ...x, scores: { ...x.scores, [score.script_id]: score } }))
+      break
+    }
+    case 'script_selected':
+      if (d.script_id)
+        s = patchScripts(s, d.ad_id, (x) => ({
+          ...x,
+          selected: d.script_id,
+          selected_by: d.by === 'human' ? 'human' : 'crowd+jev',
+          selected_reason: d.reason ?? null,
+        }))
+      if (d.by === 'human') s = { ...s, humanLog: human(s, ev, `chose script ${d.script_id}`, d.ad_id) }
+      break
+    case 'voice_matched':
+      if (d.script_id && d.choice) s = patchScripts(s, d.ad_id, (x) => ({ ...x, voice: { ...x.voice, [d.script_id]: d.choice } }))
+      break
+    case 'voiceover_rendered':
+      if (d.script_id && d.asset) s = patchScripts(s, d.ad_id, (x) => ({ ...x, voiceovers: { ...x.voiceovers, [d.script_id]: d.asset } }))
+      break
     default:
       break
   }

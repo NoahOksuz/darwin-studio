@@ -82,7 +82,7 @@ def test_health_and_defaults(client):
     h = client.get("/api/health").json()
     assert h["ok"] is True and h["llm"] == "mock"
     assert set(h) <= {"ok", "llm", "mock_llm", "fal", "mirofish", "firecrawl", "genebank", "demo_pacing", "error",
-                    "research_provider"}
+                    "research_provider", "elevenlabs"}
     assert "key" not in json.dumps(h).lower()
     d = client.get("/api/defaults").json()
     assert d["brief"]["islands"] == ["UK", "Japan", "US"] and "selection_pressure" in d["settings"]

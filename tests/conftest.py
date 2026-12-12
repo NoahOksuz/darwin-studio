@@ -17,7 +17,8 @@ atexit.register(shutil.rmtree, _TMP, True)
 os.environ["TURINGDB_DIR"] = os.path.join(_TMP, "turingdb")
 os.environ.setdefault("RUNS_DIR", os.path.join(_TMP, "runs"))
 os.environ["LLM_MODE"] = "mock"
-for _k in ("FAL_KEY", "FAL_KEY_ID", "FAL_KEY_SECRET", "FIRECRAWL_API_KEY", "MIROFISH_URL"):
+for _k in ("FAL_KEY", "FAL_KEY_ID", "FAL_KEY_SECRET", "FIRECRAWL_API_KEY", "MIROFISH_URL", "ELEVEN_KEY",
+           "ELEVENLABS_API_KEY"):
     os.environ[_k] = ""
 
 try:

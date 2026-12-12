@@ -14,6 +14,7 @@ import { FinalsScreen } from './FinalsScreen'
 import { WinnerScreen } from './WinnerScreen'
 import { GenebankScreen } from './GenebankScreen'
 import { CrowdScreen } from './CrowdScreen'
+import { ScriptsScreen } from './ScriptsScreen'
 import { fmtUsd } from '../theme'
 import { Finch } from '../components/dna'
 
@@ -27,6 +28,7 @@ const TABS: [string, string][] = [
   ['genebank', 'Gene bank'],
   ['finals', 'Finals'],
   ['winner', 'Winner'],
+  ['scripts', 'Scripts'],
 ]
 export const FIXTURE_RUN_ID = 'run_fixture_demo'
 
@@ -136,6 +138,7 @@ export function RunScreen({ mode: baseMode }: { mode: 'live' | 'replay' | 'fixtu
             {tab === 'graveyard' && <GraveyardScreen />}
             {tab === 'finals' && <FinalsScreen />}
             {tab === 'winner' && <WinnerScreen />}
+            {tab === 'scripts' && <ScriptsScreen />}
             {tab === 'genebank' && <GenebankScreen />}
           </main>
           <BreederPanel />

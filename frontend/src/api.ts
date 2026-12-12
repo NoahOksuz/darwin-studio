@@ -179,6 +179,13 @@ export const api = {
       'GET',
       `/api/runs/${enc(id)}/winner/video`,
     ),
+  // ---- winner video scripts + voice (CONTRACT §13)
+  /** starts generation + scoring + voice matching in the background; default ad = the winner */
+  generateScripts: (id: string, opts?: { ad_id?: string; n?: number; force?: boolean }) =>
+    req<{ ok: boolean; ad_id: string }>('POST', `/api/runs/${enc(id)}/winner/scripts`, opts ?? {}),
+  /** human override: script_selected by "human", then the voice is re-matched and the voice-over rendered */
+  selectScript: (id: string, body: { ad_id: string; script_id: string; reason: string }) =>
+    req<{ ok: boolean }>('POST', `/api/runs/${enc(id)}/winner/scripts/select`, body),
   finals: (id: string) => req<{ finals: Finals }>('POST', `/api/runs/${enc(id)}/finals`),
   exportFinals: (id: string, format: 'text' | 'csv') =>
     req<string>('GET', `/api/runs/${enc(id)}/finals/export?format=${format}`),
@@ -215,6 +222,10 @@ export const api = {
   insights: (island?: string) =>
     req<InsightRow[]>('GET', `/api/genebank/insights${island ? `?island=${enc(island)}` : ''}`),
 }
+
+/** CONTRACT §13 named exports (same calls as api.generateScripts / api.selectScript). */
+export const generateScripts = (runId: string, opts?: { ad_id?: string; n?: number; force?: boolean }) => api.generateScripts(runId, opts)
+export const selectScript = (runId: string, body: { ad_id: string; script_id: string; reason: string }) => api.selectScript(runId, body)
 
 export function errText(e: unknown): string {
   if (e instanceof ApiError) return e.message
@@ -295,12 +306,17 @@ export function useRunStream(runId: string, mode: StreamMode, speed: number): Ru
 
     if (mode === 'fixture') {
       setConnected(true)
-      import('./dev/fixture.jsonl?raw').then((m) => {
+      Promise.all([import('./dev/fixture.jsonl?raw'), import('./dev/scriptsFixture.jsonl?raw')]).then(([m, sm]) => {
         if (cancelled) return
-        const evs: Event[] = (m.default as string)
-          .split('\n')
-          .filter((l) => l.trim())
-          .map((l) => JSON.parse(l) as Event)
+        const parse = (raw: string) =>
+          raw
+            .split('\n')
+            .filter((l) => l.trim())
+            .map((l) => JSON.parse(l) as Event)
+        const evs: Event[] = parse(m.default as string)
+        // CONTRACT §13 fixture: the winner's 10 video scripts + voice, appended after the run (seqs renumbered)
+        const lastSeq = evs.reduce((mx, e) => Math.max(mx, e.seq), -1)
+        for (const e of parse(sm.default as string)) evs.push({ ...e, seq: lastSeq + 1 + e.seq })
         const from = stateRef.current.lastSeq + 1
         let t = 0
         let prevTs: number | null = null

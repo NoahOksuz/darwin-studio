@@ -59,15 +59,22 @@ The reducer MUTATES `run` in place and returns it (cheap; the live backend keeps
 | run_finished          | run.status="finished"; finals.voting_open=False                                    |
 | log                   | no-op, except data.fatal == true -> run.status="error"                             |
 | genebank_query        | no-op                                                                               |
+| scripts_generated     | run.scripts[ad_id] = AdScripts(scripts=data.scripts) (a regeneration replaces the   |
+|                       |   ad's whole entry: new scripts, no scores/selection/voice yet)  (CONTRACT §13)    |
+| script_scored         | run.scripts[ad_id].scores[score.script_id] = data.score                            |
+| script_selected       | entry.selected = data.script_id; selected_by = data.by; selected_reason = reason   |
+| voice_matched         | entry.voice[data.script_id] = data.choice (VoiceChoice)                            |
+| voiceover_rendered    | entry.voiceovers[data.script_id] = data.asset (Asset kind "audio"); ad.assets and   |
+|                       |   cost are NOT touched (spend arrives with its own cost_update)                    |
 """
 from __future__ import annotations
 
 import logging
 from typing import Iterable, Optional
 
-from backend.models import (Ad, AdStatus, Asset, BreederSettings, Brief, Competitor, Event, Finals, Finding,
-                            Generation, IslandProfile, JevFeasibility, Lesson, ResearchDossier, Run, Source, Twin,
-                            crowd_fitness, ensemble_fitness)
+from backend.models import (Ad, AdScripts, AdStatus, Asset, BreederSettings, Brief, Competitor, Event, Finals,
+                            Finding, Generation, IslandProfile, JevFeasibility, Lesson, ResearchDossier, Run,
+                            ScriptScore, Source, Twin, VideoScript, VoiceChoice, crowd_fitness, ensemble_fitness)
 
 log = logging.getLogger("darwin.state")
 
@@ -301,6 +308,26 @@ def _apply(run: Run, ev: Event) -> None:
     elif t == "log":
         if d.get("fatal"):
             run.status = "error"
+    elif t == "scripts_generated":
+        aid = str(d.get("ad_id") or "")
+        if aid:
+            run.scripts[aid] = AdScripts(scripts=[VideoScript.model_validate(x) for x in (d.get("scripts") or [])])
+    elif t in ("script_scored", "script_selected", "voice_matched", "voiceover_rendered"):
+        aid = str(d.get("ad_id") or "")
+        if not aid:
+            return
+        entry = run.scripts.setdefault(aid, AdScripts())
+        if t == "script_scored" and d.get("score"):
+            sc = ScriptScore.model_validate(d["score"])
+            entry.scores[sc.script_id] = sc
+        elif t == "script_selected" and d.get("script_id"):
+            entry.selected = str(d["script_id"])
+            entry.selected_by = "human" if d.get("by") == "human" else "crowd+jev"
+            entry.selected_reason = str(d.get("reason") or "")
+        elif t == "voice_matched" and d.get("script_id") and d.get("choice"):
+            entry.voice[str(d["script_id"])] = VoiceChoice.model_validate(d["choice"])
+        elif t == "voiceover_rendered" and d.get("script_id") and d.get("asset"):
+            entry.voiceovers[str(d["script_id"])] = Asset.model_validate(d["asset"])
     # predator_verdict, feed_post, selection_done, finals_exported, genebank_query, research_query: no-op
 
 

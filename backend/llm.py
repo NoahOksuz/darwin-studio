@@ -13,7 +13,8 @@
 
 Tasks: seed, crossover, mutate, predator_brand, predator_truth, crowd, autopsy, personas,
 research_plan, research_extract, research_synthesis (backend/research.py), jev_feasibility, jev_ad
-(backend/judges/jev.py; tier "judge" = LLM_MODEL_JUDGE, default claude-opus-5-5).
+(backend/judges/jev.py; tier "judge" = LLM_MODEL_JUDGE, default claude-opus-5-5), video_scripts, script_crowd,
+script_jev (backend/scripts_gen.py, CONTRACT §13).
 AnthropicLLM.web_search() wraps the server-side web search tool for the research agent.
 """
 from __future__ import annotations
@@ -233,7 +234,8 @@ class AnthropicLLM(LLM):
                     resp = await self.client.messages.create(
                         model=model,
                         max_tokens=8000 if task in ("crowd", "seed", "personas", "twins", "research_plan", "research_extract",
-                                                          "research_synthesis", "lessons", "jev_ad") else 3000,
+                                                          "research_synthesis", "lessons", "jev_ad", "video_scripts",
+                                                          "script_crowd", "script_jev") else 3000,
                         system=system,
                         messages=[{"role": "user", "content": user}],
                         output_config={
@@ -1065,6 +1067,22 @@ class MockLLM(LLM):
         from backend.render.video_ad import mock_storyboard
 
         return mock_storyboard(ctx)
+
+    # -- winner video scripts (backend/scripts_gen.py, CONTRACT §13) ----------------
+    def _t_video_scripts(self, ctx: dict) -> dict:
+        from backend.scripts_gen import mock_video_scripts
+
+        return mock_video_scripts(ctx)
+
+    def _t_script_crowd(self, ctx: dict) -> dict:
+        from backend.scripts_gen import mock_script_crowd
+
+        return mock_script_crowd(ctx)
+
+    def _t_script_jev(self, ctx: dict) -> dict:
+        from backend.scripts_gen import mock_script_jev
+
+        return mock_script_jev(ctx)
 
     # -- research (backend/research.py) ----------------------------------------------
     def _t_research_plan(self, ctx: dict) -> dict:

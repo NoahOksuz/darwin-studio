@@ -250,7 +250,7 @@ Origin = Literal["seed", "crossover", "mutation", "elite", "migrant"]
 
 
 class Asset(BaseModel):
-    kind: Literal["image", "video"] = "image"
+    kind: Literal["image", "video", "audio"] = "image"
     url: str                       # local served path, e.g. /runs/<run_id>/assets/<file>.png
     source_url: Optional[str] = None  # original fal URL (may expire)
     model: str = ""                # fal endpoint id, or "placeholder"
@@ -355,6 +355,7 @@ class Run(BaseModel):
     lessons: list[Lesson] = Field(default_factory=list)         # distilled from THIS run at the end
     twins: dict[str, Twin] = Field(default_factory=dict)        # the run's simulated crowd (twin id -> Twin)
     jev_feasibility: Optional[JevFeasibility] = None             # Jev's research-gate verdict (CONTRACT §11)
+    scripts: dict[str, "AdScripts"] = Field(default_factory=dict)  # ad_id -> winner video scripts (CONTRACT §13)
     parent_run_id: Optional[str] = None       # set for forks / rollbacks
     forked_from_generation: Optional[int] = None
     cost_usd_total: float = 0.0
@@ -415,6 +416,12 @@ EventType = Literal[
     "run_finished",         # {winner_id, stats: {ads_bred, opinions, generations, minutes, cost_usd}}
     "genebank_query",       # {name, cypher, rows, ms}
     "log",                  # {level: "info"|"warn"|"error", message}
+    # winner video scripts + voice (CONTRACT §13)
+    "scripts_generated",    # {ad_id, scripts: [VideoScript]}
+    "script_scored",        # {ad_id, score: ScriptScore}   (one per script)
+    "script_selected",      # {ad_id, script_id, by: "crowd+jev"|"human", reason}
+    "voice_matched",        # {ad_id, script_id, choice: VoiceChoice}
+    "voiceover_rendered",   # {ad_id, script_id, asset: Asset(kind="audio")}
 ]
 
 
@@ -424,3 +431,101 @@ class Event(BaseModel):
     run_id: str
     type: EventType
     data: dict[str, Any] = Field(default_factory=dict)
+
+
+# --------------------------------------------------------------------------- winner video scripts + voice (CONTRACT §13)
+class VoiceSpec(BaseModel):
+    gender: Literal["female", "male", "neutral"] = "female"
+    age: Literal["young", "middle_aged", "old"] = "middle_aged"
+    accent: str = "american"        # free text, e.g. "british RP", "american", "japanese", "australian"
+    language: str = "en"            # ISO 639-1
+    delivery: Literal["posh", "energetic", "happy", "warm", "calm", "narrator", "conversational",
+                      "authoritative", "playful"] = "warm"
+    pace: Literal["slow", "medium", "fast"] = "medium"
+    energy: int = Field(default=3, ge=1, le=5)
+    notes: str = ""
+
+
+class Scene(BaseModel):
+    idx: int
+    start_s: float
+    end_s: float
+    shot: str = ""
+    camera: str = ""
+    on_screen_text: str = ""
+    visual_prompt: str = ""
+    motion_prompt: str = ""
+
+
+class Voiceover(BaseModel):
+    text: str = ""
+    language: str = "en"
+
+
+class VideoScript(BaseModel):
+    id: str = Field(default_factory=lambda: "scr_" + uuid.uuid4().hex[:8])
+    ad_id: str = ""
+    run_id: str = ""
+    n: int = 1
+    title: str = ""
+    concept: str = ""
+    target: str = ""
+    duration_s: float = 20
+    scenes: list[Scene] = Field(default_factory=list)
+    voiceover: Voiceover = Field(default_factory=Voiceover)
+    voice_spec: VoiceSpec = Field(default_factory=VoiceSpec)
+    music_mood: str = ""
+    rationale: str = ""
+    created_by: str = ""
+
+
+class ScriptScore(BaseModel):
+    script_id: str
+    island: str = ""
+    crowd: float = 0.0              # 0..1 = 0.4 * twin rating + 0.6 * rank-normalised feed attention (like §12)
+    jev: float = 0.0                # 0..1 = Jev overall / 10 (0.0 and jev_ok=False when Jev was unavailable)
+    fitness: float = 0.0            # ensemble_fitness(crowd, jev, run.settings.jev_weight); = crowd if not jev_ok
+    stops: Optional[int] = None     # twins that would stop scrolling for this script
+    likes: Optional[int] = None     # twins that would share it
+    top_quotes: list[str] = Field(default_factory=list)  # <= 3, "Name: why" (simulated twins) / "Jev: ..."
+    judge: str = ""                 # SOURCE_LABELS values joined with " + "
+    # additive detail (CONTRACT §13)
+    rating: float = 0.0             # 0..1 mean weighted 1-5 twin rating
+    attention: float = 0.0          # 0..1 (stops + 0.5 * shares) / twins
+    n_twins: int = 0
+    jev_ok: bool = False
+    jev_metrics: dict[str, float] = Field(default_factory=dict)  # strategy_fit, originality, believability, claim_risk, voice_fit (0-10)
+    jev_quote: str = ""
+    judges: list[str] = Field(default_factory=list)  # SOURCE_LABELS values actually used
+    simulated: bool = True
+
+
+class VoiceChoice(BaseModel):
+    script_id: str = ""
+    provider: Literal["elevenlabs", "fal-elevenlabs", "none"] = "none"
+    voice_id: str = ""
+    name: str = ""
+    gender: str = ""
+    age: str = ""
+    accent: str = ""
+    language: str = ""
+    descriptive: str = ""
+    use_case: str = ""
+    preview_url: Optional[str] = None
+    match_score: float = 0.0
+    why: str = ""
+    candidates: list[dict[str, Any]] = Field(default_factory=list)  # [{voice_id,name,match_score,labels}] <= 5
+
+
+class AdScripts(BaseModel):
+    """run.scripts[ad_id] (CONTRACT §13): the winner's 10 video scripts, their scores, the pick and its voice."""
+    scripts: list[VideoScript] = Field(default_factory=list)
+    scores: dict[str, ScriptScore] = Field(default_factory=dict)      # script_id -> score
+    selected: Optional[str] = None                                    # script_id
+    selected_by: Optional[Literal["crowd+jev", "human"]] = None
+    selected_reason: str = ""
+    voice: dict[str, VoiceChoice] = Field(default_factory=dict)       # script_id -> VoiceChoice
+    voiceovers: dict[str, Asset] = Field(default_factory=dict)        # script_id -> Asset(kind="audio")
+
+
+Run.model_rebuild()

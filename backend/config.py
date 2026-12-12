@@ -71,6 +71,7 @@ class Settings:
     demo_pacing: float            # seconds slept after visual events (0 = as fast as possible)
     llm_model_judge: str = "claude-opus-5-5"  # Jev, the independent judge agent (never breeds)
     llm_budget_usd: float = 10.0  # per-run LLM spend cap (0 = no cap); the run stops when it is crossed
+    eleven_key_present: bool = False  # ELEVEN_KEY (alias ELEVENLABS_API_KEY): ElevenLabs voice-over
     extra: dict = field(default_factory=dict)
 
     @property
@@ -87,6 +88,7 @@ class Settings:
             "fal": self.fal_key_present,
             "mirofish": bool(self.mirofish_url),
             "firecrawl": self.firecrawl_key_present,
+            "elevenlabs": self.eleven_key_present,
             "genebank_mode": self.genebank_mode,
             "demo_pacing": self.demo_pacing,
             "runs_dir": str(self.runs_dir),
@@ -137,6 +139,7 @@ def load_settings() -> Settings:
         fal_key_present=bool(secret("FAL_KEY") or (secret("FAL_KEY_ID") and secret("FAL_KEY_SECRET"))),
         fal_budget_usd=_float("FAL_BUDGET_USD", 5.0),
         firecrawl_key_present=bool(secret("FIRECRAWL_API_KEY")),
+        eleven_key_present=bool(secret("ELEVEN_KEY") or secret("ELEVENLABS_API_KEY")),
         llm_budget_usd=max(0.0, _float("LLM_BUDGET_USD", 10.0)),
         demo_pacing=max(0.0, pacing),
     )

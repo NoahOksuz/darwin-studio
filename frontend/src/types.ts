@@ -229,7 +229,7 @@ export type KilledBy = 'predator_brand' | 'predator_truth' | 'selection' | 'huma
 export type Origin = 'seed' | 'crossover' | 'mutation' | 'elite' | 'migrant'
 
 export interface Asset {
-  kind: 'image' | 'video'
+  kind: 'image' | 'video' | 'audio'
   url: string
   source_url?: string | null
   model: string
@@ -363,6 +363,136 @@ export type RunStatus =
   | 'awaiting_research_approval'
   | 'running' | 'awaiting_approval' | 'finals' | 'finished' | 'error'
 
+// ---- Winner video scripts + voice (CONTRACT §13) ----
+
+export type VoiceGender = 'female' | 'male' | 'neutral'
+export type VoiceAge = 'young' | 'middle_aged' | 'old'
+export type VoiceDelivery =
+  | 'posh'
+  | 'energetic'
+  | 'happy'
+  | 'warm'
+  | 'calm'
+  | 'narrator'
+  | 'conversational'
+  | 'authoritative'
+  | 'playful'
+export type VoicePace = 'slow' | 'medium' | 'fast'
+
+export interface VoiceSpec {
+  gender: VoiceGender
+  age: VoiceAge
+  /** free text, e.g. "british RP", "american", "japanese" */
+  accent: string
+  /** ISO code, e.g. "en", "ja" */
+  language: string
+  delivery: VoiceDelivery
+  pace: VoicePace
+  /** 1..5 */
+  energy: number
+  notes: string
+}
+
+export interface Scene {
+  idx: number
+  start_s: number
+  end_s: number
+  /** what we see */
+  shot: string
+  /** move / framing */
+  camera: string
+  /** ≤ 8 words, may be "" */
+  on_screen_text: string
+  /** text-free image prompt */
+  visual_prompt: string
+  motion_prompt: string
+}
+
+export interface VideoScript {
+  /** "scr_xxxxxxxx" */
+  id: string
+  ad_id: string
+  run_id: string
+  /** 1..10 */
+  n: number
+  title: string
+  concept: string
+  /** which audience segment / lens */
+  target: string
+  duration_s: number
+  /** 3-6 scenes covering 0..duration_s, no gaps */
+  scenes: Scene[]
+  voiceover: { text: string; language: string }
+  voice_spec: VoiceSpec
+  music_mood: string
+  /** why this fits the demographic */
+  rationale: string
+  /** LLM model label */
+  created_by: string
+}
+
+export interface ScriptScore {
+  script_id: string
+  island: string
+  /** 0..1 */
+  crowd: number
+  /** 0..1 */
+  jev: number
+  /** 0..1, same ensemble weight as the run */
+  fitness: number
+  stops?: number | null
+  likes?: number | null
+  /** ≤ 3 */
+  top_quotes: string[]
+  /** judge labels (SOURCE_LABELS) */
+  judge?: string | null
+  judges?: string[] | null
+}
+
+export interface VoiceCandidate {
+  voice_id: string
+  name: string
+  match_score: number
+  labels: Record<string, string>
+}
+
+export interface VoiceChoice {
+  script_id: string
+  provider: 'elevenlabs' | 'fal-elevenlabs' | 'none'
+  voice_id: string
+  name: string
+  gender: string
+  age: string
+  accent: string
+  language: string
+  descriptive: string
+  use_case: string
+  preview_url?: string | null
+  /** 0..1 */
+  match_score: number
+  why: string
+  /** ≤ 5 */
+  candidates: VoiceCandidate[]
+}
+
+export type ScriptSelectedBy = 'crowd+jev' | 'human'
+
+/** run.scripts[ad_id] */
+export interface AdScripts {
+  scripts: VideoScript[]
+  scores: Record<string, ScriptScore>
+  selected: string | null
+  selected_by: ScriptSelectedBy | null
+  /** UI-side extra: the reason sent with script_selected */
+  selected_reason?: string | null
+  voice: Record<string, VoiceChoice>
+  voiceovers: Record<string, Asset>
+}
+
+export function emptyAdScripts(): AdScripts {
+  return { scripts: [], scores: {}, selected: null, selected_by: null, selected_reason: null, voice: {}, voiceovers: {} }
+}
+
 export interface Run {
   id: string
   brief: Brief
@@ -381,6 +511,8 @@ export interface Run {
   jev_feasibility?: JevFeasibility | null
   parent_run_id?: string | null
   forked_from_generation?: number | null
+  /** CONTRACT §13: winner video scripts per ad */
+  scripts?: Record<string, AdScripts>
   cost_usd_total: number
   created_at: number
 }
@@ -432,6 +564,12 @@ export type EventType =
   | 'run_finished'
   | 'genebank_query'
   | 'log'
+  // CONTRACT §13: winner video scripts + voice
+  | 'scripts_generated'
+  | 'script_scored'
+  | 'script_selected'
+  | 'voice_matched'
+  | 'voiceover_rendered'
 
 export interface Event {
   seq: number

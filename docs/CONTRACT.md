@@ -252,3 +252,46 @@ The simulated crowd is no longer thrown away after a run: every panel member is 
 **No idea bleed.** `genebank.priors(island, audience, limit, idea=...)`: idea-specific keys (`IDEA_KEYS` = hook, angle, claim, cta, visual_motif) only from ads of runs with the SAME idea (normalised text); `emotion`, `format`, `audience_lens` still from all ideas. Evolution always passes the run's idea (a bank without the kwarg gets its idea-specific keys dropped). The seed prompt says lessons/stats are abstract guidance and never to copy headlines, hooks or claims from earlier runs; the lessons distiller must not quote ad copy. Guard: a newborn ad whose headline exactly matches (case-insensitive, whitespace-normalised) a headline bred for a different idea (any `runs/*/events.jsonl` or the memory gene bank) gets its hook mutated once (fresh LLM value, copy rewritten in place) before `ad_born`; a `log` line records it.
 
 **Wall headline:** "30 bred. Six killed by predators, 24 awaiting the breeder's call." before selection; after `selection_done` (all islands): "30 bred. Six killed by predators, three outcompeted, twelve chosen to breed."
+
+## 13. Winner video scripts + voice (v7) — "the perfect ad for the perfect demographic"
+
+Moved in from `docs/CONTRACT_SCRIPTS_DRAFT.md` (draft v1, kept for history); this section is authoritative.
+
+Flow: a finished (or finals) run's winning ad → **10 VideoScripts** for a 20 s ad → each is scored by the winner's island crowd (the run's persistent twins) + Jev → the best one is auto-selected (a human can override) → the voice matcher picks an ElevenLabs voice for its voice_spec → ONE voice-over rendered (selected script only) → (later) the 20 s video uses that script's scenes + voice-over.
+
+**Generation** (`backend/scripts_gen.py`, task `video_scripts`, smart tier, ≤4 scripts per call, calls in parallel). Every script is built on a pre-assigned *slot*: creative lens (problem→fix demo, day-in-the-life, engineer-to-engineer honesty, playful metaphor, calm documentary, fast-cut montage, before/after, POV, seasonal moment, expert explainer) × audience segment (the winner's `audience_lens` + `IslandProfile.persona_hints`, cycled) × suggested voice direction (gender/age/delivery/pace/energy, all different) × language (the island's language, e.g. Japan → `ja`; for non-English islands slots 4 and 9 are English variants). The prompt carries the brief (brand rules, banned claims), the winning ad + its approved claim (must be kept), the island profile, the run's lessons for the island and this island's predator kill reasons. Post-processing: scenes normalised to 3–6 contiguous scenes covering exactly 0–20 s; on-screen text ≤ 8 words; sentences with a banned claim or a number-claim (`%`, `x`, `times`, `倍`) whose digits are not in the approved copy are dropped from the voice-over / on-screen text; English voice-over trimmed to ≤ 58 words. Missing slots are filled deterministically (always n scripts). Script ids are deterministic: `scr_` + sha1(run|ad|n|regen#)[:8].
+
+**Scoring** (crowd and Jev in parallel). Crowd (task `script_crowd`, fast tier, ~5 twins per call): the winner island's twins (`run.twins`, else the cached `personas_<island>.json`) each see all scripts (scenes, voice-over, the voice *described in words*, music; NOT the target/rationale) in their own shuffled order, rate each 1–5 on appeal / believability / intent (weights 0.4 / 0.25 / 0.35), pick ONE to stop for + optionally one to share. `crowd = 0.4·rating + 0.6·rank_normalise((stops + 0.5·shares)/twins)` (same blend as §12). Jev (task `script_jev`, judge tier, ONE call for all scripts; sees brief view + approved claim + scripts incl. title/target/concept, never crowd scores): strategy_fit, originality, believability, claim_risk, voice_fit, overall (0–10) + quote; `jev = overall/10`. `fitness = ensemble_fitness(crowd, jev, run.settings.jev_weight)`; Jev unavailable → `jev_ok=false`, `fitness = crowd` + a warn log. Auto-select = max fitness (ties: higher Jev, then lower n). Typical real cost ≈ $0.25–0.45 per pipeline (LLM) + one voice-over.
+
+**Voice** (`backend/voice/`, Agent B): `match_voice(spec, script, llm) -> VoiceChoice`, `render_voiceover(script, choice, out_path) -> Asset(kind="audio")`. Imported lazily; missing or raising → `VoiceChoice(provider="none", why="voice adapter unavailable" | "voice adapter failed: …")` is still emitted as `voice_matched` and the voice-over is skipped (warn log). A script that already has a voice-over with the same voice_id is never rendered twice.
+
+### Pydantic models (backend/models.py; mirrored in frontend/src/types.ts)
+- VoiceSpec: gender ("female"|"male"|"neutral"), age ("young"|"middle_aged"|"old"), accent (free text, e.g. "british RP", "american", "japanese", "australian"), language (ISO code, e.g. "en", "ja"), delivery ("posh"|"energetic"|"happy"|"warm"|"calm"|"narrator"|"conversational"|"authoritative"|"playful"), pace ("slow"|"medium"|"fast"), energy (1-5), notes (str)
+- Scene: idx, start_s, end_s, shot (what we see), camera (move/framing), on_screen_text (≤ 8 words, may be ""), visual_prompt (text-free image prompt), motion_prompt
+- VideoScript: id ("scr_xxxxxxxx"), ad_id, run_id, n (1-10), title, concept (1 line), target (audience segment / lens), duration_s=20, scenes [3-6, covering 0..20 s, no gaps], voiceover {text (≈40-55 words for 20 s; island language), language}, voice_spec VoiceSpec, music_mood, rationale, created_by (LLM model label, or "mock LLM (offline)")
+- ScriptScore: script_id, island, crowd, jev, fitness (0..1), stops, likes (= shares) counts, top_quotes [≤3 str: "Name: why" from twins that stopped, then "Jev: …"], judge (SOURCE_LABELS joined " + "); additive: rating, attention, n_twins, jev_ok, jev_metrics {strategy_fit, originality, believability, claim_risk, voice_fit} (0-10), jev_quote, judges [SOURCE_LABELS], simulated=true
+- VoiceChoice: script_id, provider ("elevenlabs"|"fal-elevenlabs"|"none"), voice_id, name, gender, age, accent, language, descriptive, use_case, preview_url, match_score (0..1), why, candidates [{voice_id,name,match_score,labels}] (≤5)
+- AdScripts (run.scripts[ad_id]): scripts [VideoScript], scores {script_id: ScriptScore}, selected (script_id|null), selected_by ("crowd+jev"|"human"|null), selected_reason, voice {script_id: VoiceChoice}, voiceovers {script_id: Asset}
+- Asset.kind gains "audio". Run gains `scripts: {ad_id: AdScripts}`.
+
+### Events (append-only, both reducers)
+| event | data | reducer |
+|---|---|---|
+| `scripts_generated` | {ad_id, scripts: [VideoScript]} | run.scripts[ad_id] = fresh AdScripts(scripts) (a regeneration replaces the entry) |
+| `script_scored` | {ad_id, score: ScriptScore} (one per script) | entry.scores[score.script_id] = score |
+| `script_selected` | {ad_id, script_id, by: "crowd+jev"\|"human", reason} | entry.selected/selected_by/selected_reason |
+| `voice_matched` | {ad_id, script_id, choice: VoiceChoice} | entry.voice[script_id] = choice |
+| `voiceover_rendered` | {ad_id, script_id, asset: Asset(kind="audio", url=/runs/<run>/assets/<script_id>_vo.mp3, model="elevenlabs:<model_id>", cost_usd)} | entry.voiceovers[script_id] = asset (ad.assets untouched) |
+
+Progress: `log` events (message starts with "Scripts") with `data.scripts = {step: writing|scoring|voice|done|failed, done, total, ad_id, detail?}` (e.g. scoring 4 of 10 → `{step: "scoring", done: 4, total: 10}`; detail ∈ jev_unavailable|voice_skipped|voiceover_failed); a final `{step: "done"}` on success, `{step: "failed"}` on error; spend: `cost_update` (category "llm" for the script/scoring calls, "render" for the voice-over). The LLM context carries the run id as `rid` so the evolution cost hook never double-counts.
+
+### HTTP
+- POST /api/runs/{id}/winner/scripts `{ad_id?: str, n?: 10, force?: bool}` → starts generation + scoring + selection + voice in the background, returns `{ok, ad_id, cached}`. Default ad_id = the winner (`run_finished.winner_id`), else the finals leader, else the best alive ad. If the ad already has scripts and not force → `{ok, ad_id, cached: true, selected}` (no spend). 409 `{running: true}` while a scripts job of the run is running. No winner → 409.
+- POST /api/runs/{id}/winner/scripts/select `{ad_id, script_id, reason}` → human override (background): `script_selected` by "human" → re-match the voice + render that script's voice-over. Unknown ad/script → 404.
+- POST /api/voice/preview — optional (Agent B).
+
+### Module ownership
+- backend/scripts_gen.py (Agent A): generate + score + select + orchestration, endpoints, models, events, reducers (state.py), this section.
+- backend/voice/ (Agent B): elevenlabs.py adapter + match.py voice matcher (public API above).
+- Frontend Scripts UI (Agent C): src/screens/ScriptsScreen.tsx, route `/run/:id/scripts`, nav tab "Scripts", reducer cases, types.
+- The 20 s video pipeline (backend/render/video_ad.py, WinnerScreen video player) belongs to another agent; hooking the selected script into the video comes later.
