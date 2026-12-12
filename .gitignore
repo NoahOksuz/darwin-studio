@@ -11,3 +11,4 @@ runs/*/tmp/
 .turingdb/
 *.log
 vendor/
+.scratch/
