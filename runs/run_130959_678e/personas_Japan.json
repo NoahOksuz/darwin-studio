@@ -1,0 +1,162 @@
+[
+ {
+  "name": "Sakura",
+  "age": 19,
+  "occupation": "engineer",
+  "city": "Kichijoji",
+  "bio": "Grabs coffee before shifts; scrolls X on the way in.",
+  "tastes": "slow, craft"
+ },
+ {
+  "name": "Misaki",
+  "age": 43,
+  "occupation": "salaryman",
+  "city": "Kyoto",
+  "bio": "Grabs coffee with friends; scrolls LINE news on the way in.",
+  "tastes": "to the gram, handmade"
+ },
+ {
+  "name": "Shun",
+  "age": 52,
+  "occupation": "office worker",
+  "city": "Fukuoka",
+  "bio": "Grabs coffee with friends; scrolls X on the way in.",
+  "tastes": "moment, quiet"
+ },
+ {
+  "name": "Akari",
+  "age": 24,
+  "occupation": "nurse",
+  "city": "Kyoto",
+  "bio": "Grabs coffee daily; scrolls LINE news on the way in.",
+  "tastes": "careful, to the gram"
+ },
+ {
+  "name": "Haruto",
+  "age": 33,
+  "occupation": "translator",
+  "city": "Nagoya",
+  "bio": "Grabs coffee before shifts; scrolls Instagram on the way in.",
+  "tastes": "handmade, careful"
+ },
+ {
+  "name": "Mio",
+  "age": 63,
+  "occupation": "kindergarten teacher",
+  "city": "Yokohama",
+  "bio": "Grabs coffee on weekends; scrolls Instagram on the way in.",
+  "tastes": "haiku, quiet"
+ },
+ {
+  "name": "Aoi",
+  "age": 56,
+  "occupation": "translator",
+  "city": "Fukuoka",
+  "bio": "Grabs coffee on weekends; scrolls LINE news on the way in.",
+  "tastes": "careful, quiet"
+ },
+ {
+  "name": "Yuto",
+  "age": 41,
+  "occupation": "ceramicist",
+  "city": "Shibuya",
+  "bio": "Grabs coffee on weekends; scrolls X on the way in.",
+  "tastes": "moment, frost"
+ },
+ {
+  "name": "Kenji",
+  "age": 22,
+  "occupation": "kindergarten teacher",
+  "city": "Sapporo",
+  "bio": "Grabs coffee before shifts; scrolls LINE news on the way in.",
+  "tastes": "to the gram, handmade"
+ },
+ {
+  "name": "Kaito",
+  "age": 45,
+  "occupation": "engineer",
+  "city": "Yokohama",
+  "bio": "Grabs coffee with friends; scrolls X on the way in.",
+  "tastes": "haiku, lantern"
+ },
+ {
+  "name": "Yui",
+  "age": 28,
+  "occupation": "translator",
+  "city": "Yokohama",
+  "bio": "Grabs coffee on weekends; scrolls TikTok on the way in.",
+  "tastes": "stillness, quiet"
+ },
+ {
+  "name": "Nanami",
+  "age": 32,
+  "occupation": "translator",
+  "city": "Yokohama",
+  "bio": "Grabs coffee with friends; scrolls LINE news on the way in.",
+  "tastes": "quiet, stillness"
+ },
+ {
+  "name": "Hina",
+  "age": 46,
+  "occupation": "bookshop clerk",
+  "city": "Nagoya",
+  "bio": "Grabs coffee before shifts; scrolls LINE news on the way in.",
+  "tastes": "frost, to the gram"
+ },
+ {
+  "name": "Emi",
+  "age": 53,
+  "occupation": "nurse",
+  "city": "Sapporo",
+  "bio": "Grabs coffee before shifts; scrolls X on the way in.",
+  "tastes": "haiku, maple leaf"
+ },
+ {
+  "name": "Ren",
+  "age": 19,
+  "occupation": "chef",
+  "city": "Yokohama",
+  "bio": "Grabs coffee before shifts; scrolls Instagram on the way in.",
+  "tastes": "ritual, unhurried"
+ },
+ {
+  "name": "Takumi",
+  "age": 51,
+  "occupation": "salaryman",
+  "city": "Yokohama",
+  "bio": "Grabs coffee daily; scrolls TikTok on the way in.",
+  "tastes": "handmade, snow"
+ },
+ {
+  "name": "Sota",
+  "age": 47,
+  "occupation": "translator",
+  "city": "Shibuya",
+  "bio": "Grabs coffee before shifts; scrolls Instagram on the way in.",
+  "tastes": "unhurried, slow"
+ },
+ {
+  "name": "Rin",
+  "age": 50,
+  "occupation": "translator",
+  "city": "Yokohama",
+  "bio": "Grabs coffee before shifts; scrolls Instagram on the way in.",
+  "tastes": "frost, seasonal"
+ },
+ {
+  "name": "Hiroshi",
+  "age": 39,
+  "occupation": "bookshop clerk",
+  "city": "Nagoya",
+  "bio": "Grabs coffee on weekends; scrolls LINE news on the way in.",
+  "tastes": "stillness, precision"
+ },
+ {
+  "name": "Daiki",
+  "age": 31,
+  "occupation": "engineer",
+  "city": "Kichijoji",
+  "bio": "Grabs coffee with friends; scrolls Instagram on the way in.",
+  "tastes": "stillness, careful"
+ }
+]

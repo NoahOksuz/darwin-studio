@@ -114,3 +114,36 @@ uv run uvicorn backend.app:app --reload --port 8000
 cd frontend && npm i && npm run dev    # http://localhost:5173
 uv run python -m backend.cli run --auto   # text-only full run
 ```
+
+## 7. Core engine notes (additive, milestone 1)
+
+- `llm.py` signature is `complete_json(task, system, user, schema, *, tier="fast"|"smart", temperature, context)`; `task` ∈ seed, crossover, mutate, predator_brand, predator_truth, crowd, autopsy, personas. `context` carries structured inputs (MockLLM never parses prompts).
+- Env (all optional): `LLM_MODE=mock` forces MockLLM even when a key is configured (tests/CLI `--mock` use it); `RUNS_DIR` (default `<repo>/runs`); `TURINGDB_DIR` (default `<repo>/.turingdb`); `DEMO_PACING` seconds slept after visual events (default 0.08 with MockLLM, 0 with a real LLM).
+- Reducer addition: a `log` event with `data.fatal == true` sets `run.status = "error"` (the evolution task crashed).
+- Extra optional payload fields (consumers may ignore): `predator_verdict.judge` (SOURCE_LABELS value); `selection_done.{tournament_size, cutoff, selection_pressure}`; `generation_committed.{duration_s, genebank}` (reducer copies duration_s); `awaiting_approval.note`; `run_forked.branch`; `finals_exported.format`; `finals_imported.warnings`; `run_finished.decided_by` ("breeder" | "room vote" | "best crowd score"); local-crowd `Reaction.metrics` has `panel_size`, `spread`, `sentiment` besides the five 0..1 means.
+- `gen_seeded` is emitted for every generation (after seeding or breeding), not only gen 0.
+- Without `auto_approve` the forked run pauses at a gate (`awaiting_approval` for the fork generation) before breeding generation+1.
+- RunManager public API is documented at the top of `backend/runner.py` (singleton `backend.runner.manager`).
+
+## 8. Integration notes (v1, additive)
+
+- `finals_imported`: the reducers (state.py and frontend reducer.ts) set `finals.brox_imported`/`brox_source` only when the event carries at least one reaction. An import that parsed nothing (warnings only) does not count as brox data.
+- brox import: a paste containing `TEST FIXTURE` or `SYNTHETIC` is parsed normally but every reaction gets `simulated=true` and provenance prefixed "TEST FIXTURE — hand-written, NOT real brox data." (plus a warning). Banner lines `# TEST FIXTURE ...` are ignored by the parser.
+- Seeding: gen-0 seeding also passes the gene bank's `export_seed_material(brief, island)` (reviews/competitor ads with their `[source]` label, plus winning genes) to the seed prompt as `market_research`. MockLLM ignores it.
+- `get_genebank()` builds `TuringGeneBank(..., strict=True)` so TuringDB errors reach `ResilientGeneBank` and fall back to the memory bank.
+- App startup opens the gene bank (so `/api/health` reports the real backend) and re-installs uvicorn's SIGINT/SIGTERM handlers, which the embedded TuringDB engine otherwise swallows. `DARWIN_SKIP_WARMUP=1` skips this.
+- Room vote target: the run finals were last started on; after a server restart, the most recent run with status `finals` and voting open. Voter dedupe: see §9.
+- Frontend reducer aligned to backend: veto cause text is `Vetoed by breeder: <reason>`; `awaiting_approval`/`human_approve` set the generation status unconditionally (a fork re-gates its committed fork generation).
+
+## 9. Review fixes (v2, additive)
+
+- `SOURCE_LABELS["brox_test"]` = "TEST FIXTURE / synthetic paste — NOT real brox data": TEST FIXTURE/SYNTHETIC brox pastes get this `judge` label (still `judge_kind="brox"`, `simulated=true`). Both reducers ignore simulated reactions in `finals_imported` (no `fitness.brox`, no `brox_imported`); each import replaces the previous per-ad mean (latest import wins). The UI only shows brox as REAL for non-simulated reactions.
+- `human_veto.lineage_ad_ids` is authoritative even when empty; the `[ad_id]` fallback applies only when the key is absent. `RunManager.veto` refuses (409) a dead ad without living descendants. Breeding vetoes at birth (extra `human_veto` with `auto: true`) any child whose parent was vetoed while it was in flight.
+- `human_lock_gene` with `value == ""` means unlock (both reducers; RunManager normalises it to null). Gene locks are refused (409) while children are being bred.
+- `vote_cast` carries `voter` (a hash of run id + voter id) so one-vote-per-voter survives a restart; the server also issues a `darwin_voter` cookie on `GET /api/vote/current` and prefers it over the client-made id.
+- HTTP 409 (`{ok:false, error}`) for actions outside the run's phase: approve when no gate is waiting; any breeder action / finals import / render / finals / finish on a `finished` run (recordings are immutable — fork them); finals while a generation is mid-flight (only at a gate or after evolution).
+- `POST /api/genebank/query` logs `genebank_query` only into the given `run_id` (never a fallback run, never a finished run).
+- After a server restart, a run rebuilt from its log resumes: paused at a gate → the gate is re-awaited; after a commit → breeds the next generation; interrupted mid-generation → `log {fatal:true}` (status error, "fork to continue").
+- `/runs/{run_id}/assets/{file}` is the only static route under /runs.
+- Optional env: `DARWIN_ADMIN_TOKEN` (presenter token required as `X-Darwin-Token` on mutating /api routes except `/api/vote`), `DARWIN_CORS_ORIGINS`, `LLM_BUDGET_USD` (per-run LLM cap, default $10; crossing it stops the run with a fatal log), `VOTES_PER_IP` (default 40). `POST /api/runs` caps population_per_island ≤ 30, generations ≤ 20, islands ≤ 6.
+- Predator verdicts produced by the MockLLM fallback after a failed real call carry the reason prefix `[mock fallback] ` and judge suffix `· mock fallback (LLM call failed)`; mock "pass" verdicts become "unscreened". A `log` warn reports how many LLM calls fell back per phase.

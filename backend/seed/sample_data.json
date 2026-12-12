@@ -1,0 +1,317 @@
+{
+ "_note": "SYNTHETIC sample data written for offline demos. Not scraped, not real ads or reviews.",
+ "items": [
+  {
+   "kind": "competitor_ad",
+   "text": "Our gingerbread flat white is back - warm hands, cold platforms.",
+   "island": "UK",
+   "sentiment": null,
+   "source_url": null,
+   "source": "synthetic sample (offline)"
+  },
+  {
+   "kind": "competitor_ad",
+   "text": "Cinnamon oat latte: the coziest thing on the high street this winter.",
+   "island": "UK",
+   "sentiment": null,
+   "source_url": null,
+   "source": "synthetic sample (offline)"
+  },
+  {
+   "kind": "competitor_ad",
+   "text": "Swap the drizzle for a spiced chai, made with locally roasted beans.",
+   "island": "UK",
+   "sentiment": null,
+   "source_url": null,
+   "source": "synthetic sample (offline)"
+  },
+  {
+   "kind": "competitor_ad",
+   "text": "Mulled-spice mocha, poured slow, for the long walk home.",
+   "island": "UK",
+   "sentiment": null,
+   "source_url": null,
+   "source": "synthetic sample (offline)"
+  },
+  {
+   "kind": "competitor_ad",
+   "text": "Toffee nut latte season has arrived at every branch near you.",
+   "island": "UK",
+   "sentiment": null,
+   "source_url": null,
+   "source": "synthetic sample (offline)"
+  },
+  {
+   "kind": "competitor_ad",
+   "text": "Brew, bake, belong: our neighbourhood cafe winter menu is here.",
+   "island": "UK",
+   "sentiment": null,
+   "source_url": null,
+   "source": "synthetic sample (offline)"
+  },
+  {
+   "kind": "competitor_ad",
+   "text": "Clementine cortado - a bright little thing for grey mornings.",
+   "island": "UK",
+   "sentiment": null,
+   "source_url": null,
+   "source": "synthetic sample (offline)"
+  },
+  {
+   "kind": "review",
+   "text": "Lovely spiced latte, not too sweet, and the staff remembered my name.",
+   "island": "UK",
+   "sentiment": "positive",
+   "source_url": null,
+   "source": "synthetic sample (offline)"
+  },
+  {
+   "kind": "review",
+   "text": "Bit pricey for what it is, but the oat milk foam was proper silky.",
+   "island": "UK",
+   "sentiment": "neutral",
+   "source_url": null,
+   "source": "synthetic sample (offline)"
+  },
+  {
+   "kind": "review",
+   "text": "Seasonal drink tasted like a candle. Stick to the flat white.",
+   "island": "UK",
+   "sentiment": "negative",
+   "source_url": null,
+   "source": "synthetic sample (offline)"
+  },
+  {
+   "kind": "review",
+   "text": "Perfect stop before the 8:12 train, warm and quick.",
+   "island": "UK",
+   "sentiment": "positive",
+   "source_url": null,
+   "source": "synthetic sample (offline)"
+  },
+  {
+   "kind": "review",
+   "text": "Cosy corner seats, rain outside, cinnamon everywhere - bliss.",
+   "island": "UK",
+   "sentiment": "positive",
+   "source_url": null,
+   "source": "synthetic sample (offline)"
+  },
+  {
+   "kind": "review",
+   "text": "Queue was long and the drink went lukewarm by the time I sat down.",
+   "island": "UK",
+   "sentiment": "negative",
+   "source_url": null,
+   "source": "synthetic sample (offline)"
+  },
+  {
+   "kind": "competitor_ad",
+   "text": "Kinako and black sugar latte, a quiet warmth for winter evenings.",
+   "island": "Japan",
+   "sentiment": null,
+   "source_url": null,
+   "source": "synthetic sample (offline)"
+  },
+  {
+   "kind": "competitor_ad",
+   "text": "Yuzu-honey oat latte: limited season, limited cups.",
+   "island": "Japan",
+   "sentiment": null,
+   "source_url": null,
+   "source": "synthetic sample (offline)"
+  },
+  {
+   "kind": "competitor_ad",
+   "text": "Hojicha latte with roasted chestnut - the taste of the first snow.",
+   "island": "Japan",
+   "sentiment": null,
+   "source_url": null,
+   "source": "synthetic sample (offline)"
+  },
+  {
+   "kind": "competitor_ad",
+   "text": "Sakura is far away, but our winter matcha cream is here now.",
+   "island": "Japan",
+   "sentiment": null,
+   "source_url": null,
+   "source": "synthetic sample (offline)"
+  },
+  {
+   "kind": "competitor_ad",
+   "text": "A small cup of warmth for your commute, gently spiced.",
+   "island": "Japan",
+   "sentiment": null,
+   "source_url": null,
+   "source": "synthetic sample (offline)"
+  },
+  {
+   "kind": "competitor_ad",
+   "text": "Our seasonal latte comes with a hand-drawn winter cup sleeve.",
+   "island": "Japan",
+   "sentiment": null,
+   "source_url": null,
+   "source": "synthetic sample (offline)"
+  },
+  {
+   "kind": "competitor_ad",
+   "text": "Roasted sweet potato latte, back for a short winter only.",
+   "island": "Japan",
+   "sentiment": null,
+   "source_url": null,
+   "source": "synthetic sample (offline)"
+  },
+  {
+   "kind": "review",
+   "text": "Beautiful presentation, the cup felt like a gift.",
+   "island": "Japan",
+   "sentiment": "positive",
+   "source_url": null,
+   "source": "synthetic sample (offline)"
+  },
+  {
+   "kind": "review",
+   "text": "Spice was a bit strong for me, but the hojicha base was smooth.",
+   "island": "Japan",
+   "sentiment": "neutral",
+   "source_url": null,
+   "source": "synthetic sample (offline)"
+  },
+  {
+   "kind": "review",
+   "text": "Limited edition so I had to try it - worth the line.",
+   "island": "Japan",
+   "sentiment": "positive",
+   "source_url": null,
+   "source": "synthetic sample (offline)"
+  },
+  {
+   "kind": "review",
+   "text": "Very calm interior, good for reading with a warm drink.",
+   "island": "Japan",
+   "sentiment": "positive",
+   "source_url": null,
+   "source": "synthetic sample (offline)"
+  },
+  {
+   "kind": "review",
+   "text": "Too sweet, I could not finish it.",
+   "island": "Japan",
+   "sentiment": "negative",
+   "source_url": null,
+   "source": "synthetic sample (offline)"
+  },
+  {
+   "kind": "review",
+   "text": "Seasonal flavour was subtle and elegant, exactly right.",
+   "island": "Japan",
+   "sentiment": "positive",
+   "source_url": null,
+   "source": "synthetic sample (offline)"
+  },
+  {
+   "kind": "competitor_ad",
+   "text": "Peppermint mocha is BACK. Your holidays just got a whole lot merrier.",
+   "island": "US",
+   "sentiment": null,
+   "source_url": null,
+   "source": "synthetic sample (offline)"
+  },
+  {
+   "kind": "competitor_ad",
+   "text": "Maple pecan oat latte - fall flavor, winter-ready.",
+   "island": "US",
+   "sentiment": null,
+   "source_url": null,
+   "source": "synthetic sample (offline)"
+  },
+  {
+   "kind": "competitor_ad",
+   "text": "Grab a cozy cup of cinnamon dolce on your way to the office.",
+   "island": "US",
+   "sentiment": null,
+   "source_url": null,
+   "source": "synthetic sample (offline)"
+  },
+  {
+   "kind": "competitor_ad",
+   "text": "New: brown butter oat latte. Rich, nutty, unforgettable.",
+   "island": "US",
+   "sentiment": null,
+   "source_url": null,
+   "source": "synthetic sample (offline)"
+  },
+  {
+   "kind": "competitor_ad",
+   "text": "Bundle up with our spiced cold brew - yes, cold brew in winter.",
+   "island": "US",
+   "sentiment": null,
+   "source_url": null,
+   "source": "synthetic sample (offline)"
+  },
+  {
+   "kind": "competitor_ad",
+   "text": "Holiday cups are here. Collect all four designs.",
+   "island": "US",
+   "sentiment": null,
+   "source_url": null,
+   "source": "synthetic sample (offline)"
+  },
+  {
+   "kind": "competitor_ad",
+   "text": "Your neighborhood coffee shop, now with a fireplace and a gingerbread latte.",
+   "island": "US",
+   "sentiment": null,
+   "source_url": null,
+   "source": "synthetic sample (offline)"
+  },
+  {
+   "kind": "review",
+   "text": "Best gingerbread latte in town, and the barista was super friendly.",
+   "island": "US",
+   "sentiment": "positive",
+   "source_url": null,
+   "source": "synthetic sample (offline)"
+  },
+  {
+   "kind": "review",
+   "text": "Kind of overpriced, but the vibe makes up for it.",
+   "island": "US",
+   "sentiment": "neutral",
+   "source_url": null,
+   "source": "synthetic sample (offline)"
+  },
+  {
+   "kind": "review",
+   "text": "Ordered the seasonal special, tasted mostly like syrup.",
+   "island": "US",
+   "sentiment": "negative",
+   "source_url": null,
+   "source": "synthetic sample (offline)"
+  },
+  {
+   "kind": "review",
+   "text": "Oat milk version was creamy and not overly sweet. Will be back.",
+   "island": "US",
+   "sentiment": "positive",
+   "source_url": null,
+   "source": "synthetic sample (offline)"
+  },
+  {
+   "kind": "review",
+   "text": "Great spot to work, wifi was solid and the chai was warming.",
+   "island": "US",
+   "sentiment": "positive",
+   "source_url": null,
+   "source": "synthetic sample (offline)"
+  },
+  {
+   "kind": "review",
+   "text": "Seasonal menu feels like every other chain this year.",
+   "island": "US",
+   "sentiment": "negative",
+   "source_url": null,
+   "source": "synthetic sample (offline)"
+  }
+ ]
+}

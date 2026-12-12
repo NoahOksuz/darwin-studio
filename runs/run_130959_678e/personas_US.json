@@ -1,0 +1,162 @@
+[
+ {
+  "name": "Brandon",
+  "age": 40,
+  "occupation": "product manager",
+  "city": "Denver",
+  "bio": "Grabs coffee with friends; scrolls TikTok on the way in.",
+  "tastes": "energy, determination"
+ },
+ {
+  "name": "Ryan",
+  "age": 47,
+  "occupation": "startup founder",
+  "city": "Austin",
+  "bio": "Grabs coffee daily; scrolls TikTok on the way in.",
+  "tastes": "sunrise, hustle"
+ },
+ {
+  "name": "Hannah",
+  "age": 42,
+  "occupation": "teacher",
+  "city": "Brooklyn",
+  "bio": "Grabs coffee before shifts; scrolls Instagram on the way in.",
+  "tastes": "excitement, the runner"
+ },
+ {
+  "name": "Sofia",
+  "age": 38,
+  "occupation": "barista",
+  "city": "Phoenix",
+  "bio": "Grabs coffee before shifts; scrolls TikTok on the way in.",
+  "tastes": "bold, the runner"
+ },
+ {
+  "name": "Jake",
+  "age": 21,
+  "occupation": "UX designer",
+  "city": "Atlanta",
+  "bio": "Grabs coffee on weekends; scrolls TikTok on the way in.",
+  "tastes": "energy, bold"
+ },
+ {
+  "name": "Andre",
+  "age": 21,
+  "occupation": "realtor",
+  "city": "Miami",
+  "bio": "Grabs coffee on weekends; scrolls Instagram on the way in.",
+  "tastes": "goals, sunrise"
+ },
+ {
+  "name": "Marcus",
+  "age": 61,
+  "occupation": "line cook",
+  "city": "Denver",
+  "bio": "Grabs coffee daily; scrolls X on the way in.",
+  "tastes": "own the morning, main character"
+ },
+ {
+  "name": "Malik",
+  "age": 34,
+  "occupation": "product manager",
+  "city": "Atlanta",
+  "bio": "Grabs coffee before shifts; scrolls LINE news on the way in.",
+  "tastes": "speed, excitement"
+ },
+ {
+  "name": "Jasmine",
+  "age": 44,
+  "occupation": "grad student",
+  "city": "Phoenix",
+  "bio": "Grabs coffee on weekends; scrolls Instagram on the way in.",
+  "tastes": "bold, sunrise"
+ },
+ {
+  "name": "Taylor",
+  "age": 52,
+  "occupation": "realtor",
+  "city": "Chicago",
+  "bio": "Grabs coffee with friends; scrolls X on the way in.",
+  "tastes": "main character, bold"
+ },
+ {
+  "name": "Brittany",
+  "age": 62,
+  "occupation": "grad student",
+  "city": "Brooklyn",
+  "bio": "Grabs coffee on weekends; scrolls Instagram on the way in.",
+  "tastes": "determination, win"
+ },
+ {
+  "name": "Ashley",
+  "age": 37,
+  "occupation": "realtor",
+  "city": "Chicago",
+  "bio": "Grabs coffee on weekends; scrolls Instagram on the way in.",
+  "tastes": "montage, power"
+ },
+ {
+  "name": "Chris",
+  "age": 26,
+  "occupation": "line cook",
+  "city": "Phoenix",
+  "bio": "Grabs coffee with friends; scrolls X on the way in.",
+  "tastes": "goals, sunrise"
+ },
+ {
+  "name": "Kayla",
+  "age": 29,
+  "occupation": "grad student",
+  "city": "Chicago",
+  "bio": "Grabs coffee before shifts; scrolls Instagram on the way in.",
+  "tastes": "determination, sunrise"
+ },
+ {
+  "name": "Destiny",
+  "age": 41,
+  "occupation": "realtor",
+  "city": "Seattle",
+  "bio": "Grabs coffee daily; scrolls Instagram on the way in.",
+  "tastes": "hustle, fuel"
+ },
+ {
+  "name": "Lauren",
+  "age": 36,
+  "occupation": "barista",
+  "city": "Seattle",
+  "bio": "Grabs coffee on weekends; scrolls LINE news on the way in.",
+  "tastes": "sunrise, excitement"
+ },
+ {
+  "name": "Mia",
+  "age": 63,
+  "occupation": "nurse",
+  "city": "Miami",
+  "bio": "Grabs coffee with friends; scrolls Instagram on the way in.",
+  "tastes": "win, power"
+ },
+ {
+  "name": "Diego",
+  "age": 45,
+  "occupation": "barista",
+  "city": "Brooklyn",
+  "bio": "Grabs coffee daily; scrolls X on the way in.",
+  "tastes": "excitement, montage"
+ },
+ {
+  "name": "Tyler",
+  "age": 50,
+  "occupation": "content creator",
+  "city": "Brooklyn",
+  "bio": "Grabs coffee on weekends; scrolls Instagram on the way in.",
+  "tastes": "win, main character"
+ },
+ {
+  "name": "Ethan",
+  "age": 35,
+  "occupation": "personal trainer",
+  "city": "Denver",
+  "bio": "Grabs coffee daily; scrolls Instagram on the way in.",
+  "tastes": "big, the runner"
+ }
+]

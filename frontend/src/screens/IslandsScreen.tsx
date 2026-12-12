@@ -1,0 +1,216 @@
+import { useState } from 'react'
+import { api, type GenebankDiff, type GenebankQueryResult } from '../api'
+import { useRun } from '../state/context'
+import { islandsOf, type RunState } from '../state/reducer'
+import { GENE_KEYS, primaryFitness, type Ad } from '../types'
+import { GENE_LABEL, ISLAND_SUBTITLE, islandColor } from '../theme'
+import { useAction } from '../components/useAction'
+
+function dominant(state: RunState, island: string) {
+  const all = Object.values(state.ads).filter((a) => a.island === island)
+  const living = all.filter((a) => a.status === 'alive' || a.status === 'rescued')
+  const latest = living.length ? Math.max(...living.map((a) => a.generation)) : -1
+  const pool: Ad[] = living.filter((a) => a.generation === latest)
+  const out: Record<string, { value: string; share: number; n: number }> = {}
+  for (const k of GENE_KEYS) {
+    const w: Record<string, number> = {}
+    let tot = 0
+    for (const a of pool) {
+      const f = 0.2 + primaryFitness(a)
+      w[a.genome[k]] = (w[a.genome[k]] ?? 0) + f
+      tot += f
+    }
+    const top = Object.entries(w).sort((a, b) => b[1] - a[1])[0]
+    if (top) out[k] = { value: top[0], share: top[1] / tot, n: pool.filter((a) => a.genome[k] === top[0]).length }
+  }
+  return { out, pool, latest }
+}
+
+function Cell({ v }: { v: unknown }) {
+  if (v == null) return <span className="faint">—</span>
+  if (typeof v === 'object') return <span className="mono">{JSON.stringify(v)}</span>
+  return <>{String(v)}</>
+}
+
+function RowsTable({ rows }: { rows: Record<string, unknown>[] }) {
+  if (!rows.length) return <div className="faint small">0 rows</div>
+  const cols = Array.from(new Set(rows.flatMap((r) => Object.keys(r))))
+  return (
+    <table className="rows">
+      <thead>
+        <tr>
+          {cols.map((c) => (
+            <th key={c}>{c}</th>
+          ))}
+        </tr>
+      </thead>
+      <tbody>
+        {rows.slice(0, 30).map((r, i) => (
+          <tr key={i}>
+            {cols.map((c) => (
+              <td key={c}>
+                <Cell v={r[c]} />
+              </td>
+            ))}
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
+export function IslandsScreen() {
+  const { state, runId, mode, readOnly } = useRun()
+  const islands = islandsOf(state)
+  const [a, setA] = useState(islands[0] ?? 'UK')
+  const [b, setB] = useState(islands[1] ?? 'Japan')
+  const [diff, setDiff] = useState<(GenebankDiff & { clientMs: number }) | null>(null)
+  const [big, setBig] = useState<(GenebankQueryResult & { clientMs: number }) | null>(null)
+  const diffAct = useAction()
+  const bigAct = useAction()
+  const lastStreamQuery = state.genebankQueries.at(-1)
+
+  return (
+    <div className="col" style={{ gap: '1rem' }}>
+      <div className="row">
+        <h1 style={{ fontSize: '2.2rem' }}>Islands</h1>
+        <span className="muted serif" style={{ fontStyle: 'italic', fontSize: '1.2rem' }}>
+          Same brief, three cultures, divergent species.
+        </span>
+      </div>
+      <div className="islands-grid" style={{ gridTemplateColumns: `repeat(${islands.length}, minmax(0,1fr))` }}>
+        {islands.map((isl) => {
+          const { out, pool, latest } = dominant(state, isl)
+          const c = islandColor(isl)
+          return (
+            <div key={isl} className="panel" style={{ borderTop: `4px solid ${c}` }}>
+              <div className="row" style={{ alignItems: 'baseline' }}>
+                <h2 style={{ color: c, fontSize: '1.7rem' }}>{isl}</h2>
+                <span className="faint small serif" style={{ fontStyle: 'italic' }}>
+                  {ISLAND_SUBTITLE[isl]}
+                </span>
+              </div>
+              <div className="tiny muted" style={{ marginBottom: '0.4rem' }}>
+                Dominant genes among {pool.length} living ads{latest >= 0 ? ` of gen ${latest}` : ''} (fitness-weighted)
+              </div>
+              {GENE_KEYS.map((k) => (
+                <div className="gene-row" key={k}>
+                  <span className="caps faint">{GENE_LABEL[k]}</span>
+                  <div>
+                    <div style={{ fontSize: '0.95rem' }}>{out[k]?.value ?? <span className="faint">—</span>}</div>
+                    {out[k] && <div className="share" style={{ width: `${Math.round(out[k].share * 100)}%`, background: c }} />}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )
+        })}
+      </div>
+
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '1rem' }}>
+        <div className="panel col">
+          <div className="row">
+            <h3>Diff species from the gene bank</h3>
+          </div>
+          <div className="row">
+            <select value={a} onChange={(e) => setA(e.target.value)} style={{ width: '9rem' }}>
+              {islands.map((i) => (
+                <option key={i}>{i}</option>
+              ))}
+            </select>
+            <span className="muted">vs</span>
+            <select value={b} onChange={(e) => setB(e.target.value)} style={{ width: '9rem' }}>
+              {islands.map((i) => (
+                <option key={i}>{i}</option>
+              ))}
+            </select>
+            <button
+              className="primary"
+              disabled={diffAct.busy || mode === 'fixture'}
+              onClick={() =>
+                diffAct.run(async () => {
+                  const t0 = performance.now()
+                  const r = await api.diff(runId, a, b)
+                  setDiff({ ...r, clientMs: performance.now() - t0 })
+                })
+              }
+            >
+              Diff species
+            </button>
+          </div>
+          {diffAct.error && <div className="error">{diffAct.error}</div>}
+          {diff && (
+            <>
+              <div className="small muted">
+                {diff.a} vs {diff.b} · {diff.ms != null ? `${diff.ms.toFixed(1)} ms in bank · ` : ''}
+                {diff.clientMs.toFixed(0)} ms round-trip
+              </div>
+              <table className="rows">
+                <thead>
+                  <tr>
+                    <th>gene</th>
+                    <th style={{ color: islandColor(diff.a) }}>{diff.a} top</th>
+                    <th style={{ color: islandColor(diff.b) }}>{diff.b} top</th>
+                    <th>split?</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {Object.entries(diff.genes ?? {}).map(([k, g]) => (
+                    <tr key={k}>
+                      <td className="caps faint">{GENE_LABEL[k] ?? k}</td>
+                      <td>
+                        <Cell v={Array.isArray(g.a_top) ? g.a_top.map((x) => (typeof x === 'object' && x && 'value' in x ? (x as { value: string }).value : x)).join(', ') : g.a_top} />
+                      </td>
+                      <td>
+                        <Cell v={Array.isArray(g.b_top) ? g.b_top.map((x) => (typeof x === 'object' && x && 'value' in x ? (x as { value: string }).value : x)).join(', ') : g.b_top} />
+                      </td>
+                      <td>{g.split ? <b style={{ color: 'var(--gold)' }}>SPLIT</b> : <span className="faint">shared</span>}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <pre className="cypher">{diff.cypher}</pre>
+            </>
+          )}
+        </div>
+
+        <div className="panel col">
+          <div className="row">
+            <h3>Big query</h3>
+            <span className="small muted">hooks that win in Japan but never survived in the UK</span>
+          </div>
+          <div className="row">
+            <button
+              className="primary"
+              disabled={bigAct.busy || readOnly}
+              onClick={() =>
+                bigAct.run(async () => {
+                  const t0 = performance.now()
+                  const r = await api.query('hooks_japan_not_uk', undefined, runId)
+                  setBig({ ...r, clientMs: performance.now() - t0 })
+                })
+              }
+            >
+              Run hooks_japan_not_uk
+            </button>
+            {readOnly && <span className="tiny faint">(recorded run: showing the recorded query below)</span>}
+          </div>
+          {bigAct.error && <div className="error">{bigAct.error}</div>}
+          {(big ?? lastStreamQuery) && (
+            <>
+              <div className="row small">
+                <span className="pill ok">{(big?.backend ?? lastStreamQuery?.backend) || 'gene bank'}</span>
+                <span className="muted">
+                  {(big?.ms ?? lastStreamQuery?.ms ?? 0).toFixed(1)} ms in bank
+                  {big ? ` · ${big.clientMs.toFixed(0)} ms round-trip` : ' · recorded in event log'}
+                </span>
+              </div>
+              <RowsTable rows={big?.rows ?? lastStreamQuery?.rows ?? []} />
+              <pre className="cypher">{big?.cypher ?? lastStreamQuery?.cypher}</pre>
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  )
+}

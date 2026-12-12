@@ -1,0 +1,201 @@
+import { useEffect, useState } from 'react'
+import { api } from '../api'
+import { useRun } from '../state/context'
+import { childrenOf } from '../state/reducer'
+import { GENE_KEYS, SOURCE_LABELS, type Reaction } from '../types'
+import { GENE_LABEL, KILLER_LABEL, ORIGIN_LABEL, fmtPct, fmtUsd, islandColor } from '../theme'
+import { AdVisual, SourceBadge } from './bits'
+import { useAction } from './useAction'
+
+export function AdModal({ adId, onClose }: { adId: string; onClose: () => void }) {
+  const { state, openAd, readOnly, runId } = useRun()
+  const ad = state.ads[adId]
+  const [reason, setReason] = useState('')
+  const act = useAction()
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+
+  if (!ad) return null
+  const c = islandColor(ad.island)
+  const reactions = state.reactions[ad.id] ?? []
+  const verdicts = state.verdicts[ad.id] ?? []
+  const kids = childrenOf(state, ad.id)
+  const byKind: Record<string, Reaction[]> = {}
+  for (const r of reactions) (byKind[r.judge_kind] ??= []).push(r)
+  const dead = ad.status === 'dead' || ad.status === 'vetoed'
+  const locked = state.brief.locked_genes
+
+  return (
+    <div className="modal-bg" onClick={onClose}>
+      <div className="modal" onClick={(e) => e.stopPropagation()} style={{ borderTop: `5px solid ${c}` }}>
+        <button className="close ghost" onClick={onClose}>
+          Close ✕
+        </button>
+        <div className="row" style={{ alignItems: 'baseline', gap: '1rem', marginBottom: '0.8rem' }}>
+          <h2 className="species" style={{ color: c, fontSize: '2rem' }}>
+            {ad.species_name}
+          </h2>
+          <span className="pill" style={{ borderColor: c, color: c }}>
+            {ad.island}
+          </span>
+          <span className="pill">gen {ad.generation}</span>
+          <span className="pill">{ORIGIN_LABEL[ad.origin]}</span>
+          <span className={'pill ' + (dead ? 'bad' : ad.status === 'rescued' ? 'warn' : 'ok')}>{ad.status}</span>
+          <span className="mono faint">{ad.id}</span>
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: '320px 1fr 1fr', gap: '1.4rem' }}>
+          <div className="col">
+            <AdVisual ad={ad} brand={state.brief.brand} scale={0.85} />
+            {ad.assets.map((a, i) => (
+              <div key={i} className="tiny faint">
+                {a.kind} · {a.model || 'placeholder'} · {fmtUsd(a.cost_usd)}
+              </div>
+            ))}
+            {!readOnly && !dead && (
+              <button
+                className="sm"
+                disabled={act.busy}
+                onClick={() =>
+                  act.run(async () => {
+                    try {
+                      return await api.render(runId, [ad.id])
+                    } catch (e) {
+                      const body = (e as { body?: { needs_confirmation?: boolean; estimated_usd?: number } }).body
+                      if (body?.needs_confirmation && window.confirm(`Estimated ${fmtUsd(body.estimated_usd ?? 0)} — over budget. Render anyway?`))
+                        return await api.render(runId, [ad.id], true)
+                      throw e
+                    }
+                  }, 'render requested')
+                }
+              >
+                Render key image (fal)
+              </button>
+            )}
+            <div className="tiny faint">Attributed spend: {fmtUsd(ad.cost_usd)}</div>
+          </div>
+
+          <div className="col">
+            <h3 style={{ fontSize: '1.5rem', lineHeight: 1.2 }}>{ad.headline}</h3>
+            <p style={{ fontSize: '1.05rem', margin: 0 }}>{ad.script}</p>
+            <h4 className="caps muted" style={{ marginTop: '0.6rem' }}>
+              Genome — 8 genes
+            </h4>
+            <div className="genome-table">
+              {GENE_KEYS.map((k) => (
+                <div key={k} style={{ display: 'contents' }}>
+                  <div className="k">{GENE_LABEL[k]}</div>
+                  <div>
+                    {ad.genome[k]}{' '}
+                    {ad.mutated_genes.includes(k) && <span className="gene mut">mutated</span>}{' '}
+                    {k in locked && <span className="gene lock">locked</span>}
+                  </div>
+                </div>
+              ))}
+            </div>
+            <div className="row wrap small" style={{ marginTop: '0.6rem' }}>
+              <span className="muted">Parents:</span>
+              {ad.parents.length === 0 && <span className="faint">none (seeded)</span>}
+              {ad.parents.map((p) => (
+                <a key={p} href="#" onClick={(e) => (e.preventDefault(), openAd(p))} className="species">
+                  {state.ads[p]?.species_name ?? p}
+                </a>
+              ))}
+            </div>
+            <div className="row wrap small">
+              <span className="muted">Children:</span>
+              {kids.length === 0 && <span className="faint">none</span>}
+              {kids.map((k) => (
+                <a key={k.id} href="#" onClick={(e) => (e.preventDefault(), openAd(k.id))} className="species">
+                  {k.species_name} <span className="faint">(g{k.generation})</span>
+                </a>
+              ))}
+            </div>
+          </div>
+
+          <div className="col">
+            {dead && (
+              <div className="plaque">
+                <div className="caps" style={{ color: '#c9a95a' }}>
+                  Autopsy — {ad.killed_by ? KILLER_LABEL[ad.killed_by] : 'cause unknown'}
+                </div>
+                <div style={{ fontSize: '1.1rem', marginTop: '0.3rem' }}>{ad.cause_of_death ?? 'no cause recorded'}</div>
+              </div>
+            )}
+            <h4 className="caps muted">Scores by judge</h4>
+            {Object.keys(ad.fitness).length === 0 && <div className="faint small">Not judged (yet).</div>}
+            {Object.entries(ad.fitness).map(([k, v]) => (
+              <div key={k} className="row" style={{ justifyContent: 'space-between' }}>
+                <SourceBadge kind={k} label={SOURCE_LABELS[k] ?? k} />
+                <b style={{ fontSize: '1.2rem' }}>{fmtPct(v)}</b>
+              </div>
+            ))}
+            {verdicts.length > 0 && (
+              <>
+                <h4 className="caps muted">Predators</h4>
+                {verdicts.map((v, i) => (
+                  <div key={i} className="small">
+                    <SourceBadge kind={v.predator} />{' '}
+                    <b style={{ color: v.verdict === 'kill' ? 'var(--danger)' : 'var(--ok)' }}>{v.verdict.toUpperCase()}</b>{' '}
+                    <span className="muted">{v.reason}</span>
+                  </div>
+                ))}
+              </>
+            )}
+            {Object.entries(byKind).map(([kind, rs]) => (
+              <div key={kind}>
+                <h4 className="caps muted">
+                  Voices — <SourceBadge kind={kind} label={rs[0].judge} simulated={rs[0].simulated} />
+                </h4>
+                {rs.slice(0, 6).map((r, i) => (
+                  <div className="quote" key={i}>
+                    {r.quote && <div>“{r.quote}”</div>}
+                    <div className="who">
+                      {r.persona ?? 'anonymous'} · {r.simulated ? 'simulated' : 'real'} · score {fmtPct(r.score)}
+                      {r.provenance ? ` · ${r.provenance}` : ''}
+                    </div>
+                    {Object.keys(r.metrics).length > 0 && (
+                      <div className="tiny faint">
+                        {Object.entries(r.metrics)
+                          .map(([m, x]) => `${m} ${typeof x === "number" && Math.abs(x) <= 1 && !/(size|base|count|^n$)/.test(m) ? fmtPct(x) : x}`)
+                          .join(' · ')}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            ))}
+
+            {!readOnly && (
+              <div className="col" style={{ marginTop: '0.6rem', borderTop: '1px dashed var(--line)', paddingTop: '0.6rem' }}>
+                <input placeholder="Reason (optional)" value={reason} onChange={(e) => setReason(e.target.value)} />
+                <div className="row">
+                  <button
+                    className="primary"
+                    disabled={act.busy || ad.status === 'rescued'}
+                    onClick={() => act.run(() => api.rescue(runId, ad.id, reason || 'breeder rescue'), 'rescued')}
+                  >
+                    Rescue
+                  </button>
+                  <button
+                    className="danger"
+                    disabled={act.busy || ad.status === 'vetoed' || ad.status === 'dead'}
+                    onClick={() => act.run(() => api.veto(runId, ad.id, reason || 'breeder veto'), 'lineage vetoed')}
+                  >
+                    Veto lineage
+                  </button>
+                </div>
+                {act.error && <div className="error">{act.error}</div>}
+                {act.msg && <div className="notice">{act.msg}</div>}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  )
+}

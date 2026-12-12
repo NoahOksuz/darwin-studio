@@ -58,6 +58,7 @@ SOURCE_LABELS: dict[str, str] = {
     "local_crowd": "Simulated panel (LLM fallback)",
     "brox": "brox twins (real-person twins)",
     "brox_manual": "brox twins (real-person twins) — imported by hand",
+    "brox_test": "TEST FIXTURE / synthetic paste — NOT real brox data",
     "room_vote": "Room vote (live audience)",
     "predator_brand": "Predator: brand-safety agent (LLM)",
     "predator_truth": "Predator: truth/claims agent (LLM)",
