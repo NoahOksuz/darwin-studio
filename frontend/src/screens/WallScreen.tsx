@@ -3,8 +3,9 @@ import { useRun } from '../state/context'
 import { adsOfGen, islandsOf } from '../state/reducer'
 import { AdCard, FeedTicker, SourceBadge } from '../components/bits'
 import { ISLAND_SUBTITLE, islandColor } from '../theme'
-import { primaryFitness } from '../types'
+import { SOURCE_LABELS, primaryFitness } from '../types'
 import { dot2, numberWord } from '../components/dna'
+import { JevFallbackNotices, weightCaption } from '../components/jev'
 
 export function WallScreen() {
   const { state } = useRun()
@@ -66,6 +67,13 @@ export function WallScreen() {
                   <SourceBadge kind={j.judge_kind} label={j.judge} /> {j.fallback_used && <span className="pill warn">fallback</span>}
                 </div>
               )}
+              {list.some((a) => 'jev' in a.fitness) && (
+                <div className="tiny row wrap" style={{ gap: '0.5rem' }}>
+                  <SourceBadge kind="jev" label={SOURCE_LABELS.jev} />
+                  <span className="mono-meta">{weightCaption(state.settings.jev_weight ?? 0.5).toLowerCase()}</span>
+                </div>
+              )}
+              <JevFallbackNotices island={isl} generation={viewGen} />
               <div className="cards">
                 {list.map((ad) => (
                   <AdCard key={ad.id} ad={ad} />

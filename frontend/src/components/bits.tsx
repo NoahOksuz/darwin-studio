@@ -1,15 +1,16 @@
 import { useEffect, useState } from 'react'
 import type { Ad, Genome, Lesson } from '../types'
-import { GENE_KEYS, RESEARCH_PROVIDER_LABELS, SOURCE_LABELS, primaryFitness, primaryFitnessKind } from '../types'
+import { GENE_KEYS, RESEARCH_PROVIDER_LABELS, SOURCE_LABELS, displayJudge, primaryFitness, primaryFitnessKind } from '../types'
 import { GENE_LABEL, KILLER_LABEL, ORIGIN_LABEL, islandColor } from '../theme'
 import { dot2 } from './dna'
+import { ENSEMBLE_LABEL, ScoreLine, TwinVotesLine } from './jev'
 import { api, autoResearchProvider, type Health } from '../api'
 import { useRun } from '../state/context'
 import type { RunState } from '../state/reducer'
 
 /** Every score shows where it came from (honesty rule). */
 export function SourceBadge({ kind, label, simulated }: { kind?: string | null; label?: string | null; simulated?: boolean }) {
-  const text = label ?? (kind ? SOURCE_LABELS[kind] ?? kind : 'unscored')
+  const text = label ? displayJudge(label) : kind ? displayJudge(kind) : 'unscored'
   const sim = simulated ?? !(kind === 'brox' || kind === 'room_vote')
   return (
     <span className="src" title={text}>
@@ -23,15 +24,18 @@ export function FitnessBar({ ad }: { ad: Ad }) {
   const kind = primaryFitnessKind(ad)
   const v = primaryFitness(ad)
   const color = islandColor(ad.island)
+  const ens = 'ensemble' in ad.fitness
   return (
     <div className="fit">
       <div className="bar">
         <div style={{ width: `${kind ? Math.round(v * 100) : 0}%`, background: color }} />
       </div>
       <div className="lbl">
-        <SourceBadge kind={kind} label={kind ? SOURCE_LABELS[kind] : 'not yet judged'} simulated />
-        <span className="v">{kind ? dot2(v) : '—'}</span>
+        <SourceBadge kind={kind} label={ens ? ENSEMBLE_LABEL : kind ? SOURCE_LABELS[kind] : 'not yet judged'} simulated />
+        {!ens && <span className="v">{kind ? dot2(v) : '—'}</span>}
       </div>
+      {(ens || 'jev' in ad.fitness) && <ScoreLine ad={ad} />}
+      <TwinVotesLine adId={ad.id} />
     </div>
   )
 }

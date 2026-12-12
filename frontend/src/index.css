@@ -558,3 +558,74 @@ button.strike:hover:not(:disabled) { border-color: var(--bad); background: var(-
 .lineage-path .step.last .mono-meta { color: inherit; opacity: 0.8; }
 .lineage-path > .row { gap: 0 !important; }
 button.breed-btn { white-space: nowrap; flex: none; }
+
+/* ------------------------------------------------------------------ Jev, independent judge (CONTRACT §11) */
+.scoreline, .votesline { font: 400 0.72rem/1.5 var(--mono); color: var(--muted); margin-top: 0.3rem; }
+.scoreline .jv { color: var(--violet); }
+.scoreline b { font-weight: 500; color: var(--ink); }
+.votesline { display: block; margin-top: 0.1rem; }
+.votesline .b { color: var(--amtext); }
+.votesline .s { color: var(--violet); }
+.jev-card { display: grid; grid-template-columns: 170px 1fr; gap: 1.6rem; align-items: start; border-color: color-mix(in srgb, var(--violet) 22%, var(--line)); }
+.jev-card.pending { display: flex; flex-direction: column; gap: 0.5rem; border-style: dashed; background: transparent; }
+.jev-score { display: flex; flex-direction: column; gap: 0.35rem; align-items: flex-start; }
+.jev-big { font: 400 76px/0.95 var(--serif); letter-spacing: -0.03em; color: var(--ink); }
+.jev-mid { font: 400 32px/1 var(--serif); color: var(--ink); letter-spacing: -0.02em; }
+.jev-h { font-size: 26px; }
+.jev-pill { font: 600 0.7rem var(--mono); text-transform: uppercase; letter-spacing: 0.05em; padding: 0.15rem 0.6rem; border-radius: 999px; }
+.jev-pill.v-pass { background: var(--okbg); color: var(--ok); }
+.jev-pill.v-concerns { background: var(--ambg); color: var(--amtext); }
+.jev-pill.v-rethink { background: var(--badbg); color: var(--bad); }
+.jev-lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr)); gap: 0.4rem 1.6rem; }
+.jev-lists ul { margin: 0.3rem 0 0; padding-left: 1.1rem; font-size: 0.9rem; color: var(--ink); }
+.jev-lists li { margin-bottom: 0.25rem; }
+.jev-lists li::marker { color: var(--violet); }
+.jev-lists ul.risks li::marker { color: var(--amber); }
+.jev-skel { display: flex; gap: 0.5rem; }
+.jev-skel i { display: block; height: 8px; border-radius: 4px; background: var(--soft); flex: 1; animation: blink 1.8s infinite; }
+.jev-skel i:nth-child(2) { animation-delay: 0.3s; flex: 0.7; }
+.jev-skel i:nth-child(3) { animation-delay: 0.6s; flex: 0.4; }
+.jev-sec { display: flex; flex-direction: column; gap: 0.5rem; border-radius: 16px; padding: 0.8rem 0.95rem; background: color-mix(in srgb, var(--violet) 6%, var(--paper)); border: 1px solid color-mix(in srgb, var(--violet) 18%, var(--line)); }
+.jev-bars { display: grid; grid-template-columns: auto 1fr 2.4rem; gap: 0.35rem 0.7rem; align-items: center; font-size: 0.8rem; }
+.jev-bars .k { color: var(--muted); }
+.jev-bars .bar { height: 6px; background: var(--soft); border-radius: 3px; overflow: hidden; }
+.jev-bars .bar i { display: block; height: 100%; background: var(--violet); border-radius: 3px; }
+.jev-bars .n { font: 500 0.78rem var(--mono); text-align: right; color: var(--ink); }
+.jev-panel .nums { gap: 14px 26px; }
+.score-col.jev-panel h4 { font: 500 0.74rem var(--mono); color: var(--muted); }
+.score-col.jev-panel .verdict-q { font-size: 16px !important; }
+.score-col.jev-panel .nums b { font-size: 26px; }
+.jev-fallback { font: 0.72rem/1.4 var(--mono); color: var(--amtext); background: var(--ambg); border-radius: 8px; padding: 0.25rem 0.55rem; }
+.jev-weight .cap { font: 0.74rem var(--mono); color: var(--violet); }
+
+/* ------------------------------------------------------------------ Crowd tab: persistent twins (CONTRACT §10) */
+.crowd-screen { display: flex; flex-direction: column; gap: 1.2rem; }
+.twin-honesty { display: flex; gap: 0.8rem; align-items: center; border: 1.5px solid var(--amber); background: var(--ambg); color: var(--amtext); border-radius: 16px; padding: 0.75rem 1rem; font-size: 0.95rem; font-weight: 500; }
+.twin-honesty b { font: 700 0.72rem var(--mono); letter-spacing: 0.06em; background: var(--amber); color: #2A1A00; padding: 0.2rem 0.55rem; border-radius: 999px; flex: none; }
+.crowd-island { display: flex; flex-direction: column; gap: 0.7rem; }
+.crowd-island .island-head { margin-bottom: 0; }
+.twins { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: 10px; }
+.twin { border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; background: var(--paper); cursor: pointer; text-align: left; transition: border-color 0.15s, box-shadow 0.15s; }
+.twin:hover { border-color: color-mix(in srgb, var(--violet) 45%, var(--line)); }
+.twin.on { border-color: var(--violet); box-shadow: 0 0 0 2px color-mix(in srgb, var(--violet) 25%, transparent); }
+.twin .nm { font: 400 1.2rem/1.1 var(--serif); color: var(--ink); }
+.twin code { font: 12px var(--mono); color: var(--muted); }
+.twin p { margin: 0; color: var(--muted); font-size: 13px; }
+.twin .tags { display: flex; flex-wrap: wrap; gap: 4px; }
+.twin .tags span { font-size: 11px; background: var(--soft); color: var(--ink); border-radius: 999px; padding: 0.05rem 0.5rem; }
+.twin .seen { align-self: flex-start; white-space: nowrap; font: 600 0.66rem var(--mono); border-radius: 999px; padding: 0.1rem 0.5rem; background: var(--soft); color: var(--violet); }
+.twin .seen.new { background: var(--okbg); color: var(--ok); }
+.twin .vote-dots { display: flex; gap: 3px; flex-wrap: wrap; }
+.twin .vote-dots i { width: 7px; height: 7px; border-radius: 50%; background: var(--grey); }
+.twin .vote-dots i.buy { background: var(--amber); }
+.twin .vote-dots i.share { background: var(--violet); }
+.twin-detail { display: flex; flex-direction: column; gap: 0.6rem; }
+.twin-react { display: grid; grid-template-columns: 1fr auto; gap: 0.15rem 0.8rem; padding: 0.55rem 0; border-top: 1px solid var(--line); }
+.twin-react .hl { font: 400 1rem/1.2 var(--serif); color: var(--ink); cursor: pointer; }
+.twin-react .q { grid-column: 1 / -1; font: italic 0.92rem/1.35 var(--serif); color: var(--muted); }
+.would { font: 600 0.66rem var(--mono); text-transform: uppercase; letter-spacing: 0.04em; border-radius: 999px; padding: 0.1rem 0.5rem; align-self: start; }
+.would.buy { background: var(--ambg); color: var(--amtext); }
+.would.share { background: var(--soft); color: var(--violet); }
+.would.ignore { background: var(--soft); color: var(--faint); }
+.cv-table td.gap b { font: 500 0.85rem var(--mono); color: var(--violet); }
+.score-col.jev-panel { display: flex; flex-direction: column; gap: 0.45rem; }

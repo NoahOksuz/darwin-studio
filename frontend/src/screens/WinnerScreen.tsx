@@ -1,9 +1,10 @@
 import { useRun } from '../state/context'
 import { lineagePath, opinionsCount } from '../state/reducer'
-import { GENE_KEYS, SOURCE_LABELS, primaryFitness, primaryFitnessKind, type Ad } from '../types'
+import { GENE_KEYS, primaryFitness, type Ad } from '../types'
 import { GENE_LABEL, fmtUsd, islandColor } from '../theme'
-import { HelixLink, dot2 } from '../components/dna'
-import { AdVisual, LessonCard, SourceBadge } from '../components/bits'
+import { HelixLink } from '../components/dna'
+import { AdVisual, LessonCard } from '../components/bits'
+import { JevVerdictPanel } from '../components/jev'
 
 export function WinnerScreen() {
   const { state, openAd } = useRun()
@@ -19,7 +20,6 @@ export function WinnerScreen() {
   if (!winner) return <div className="empty">No winner yet — evolution takes time.</div>
 
   const c = islandColor(winner.island)
-  const quote = [...(state.reactions[winner.id] ?? [])].filter((r) => r.quote).sort((a, b) => b.score - a.score)[0]
   const path = lineagePath(state, winner.id).reverse()
   const st = state.finishStats ?? {}
   const minutes = st.minutes ?? (state.lastTs - state.firstTs) / 60
@@ -44,23 +44,15 @@ export function WinnerScreen() {
           {winner.script}
         </div>
         <div className="panels">
-          <div className="card-p">
-            <h4>The judge's verdict</h4>
-            {quote?.quote && <p className="verdict-q">“{quote.quote}”</p>}
-            <div className="nums">
-              {Object.entries(winner.fitness).map(([k, v]) => (
-                <span key={k}>
-                  <b>{dot2(v)}</b>
-                  {(SOURCE_LABELS[k] ?? k).split(' (')[0].toLowerCase()}
-                </span>
-              ))}
+          <JevVerdictPanel
+            ad={winner}
+            extra={
               <span>
                 <b>{path.length}</b>
                 generations on the line
               </span>
-            </div>
-            {quote ? <SourceBadge kind={quote.judge_kind} label={quote.judge} /> : primaryFitnessKind(winner) && <SourceBadge kind={primaryFitnessKind(winner)} />}
-          </div>
+            }
+          />
           <div className="card-p">
             <h4>Take it home</h4>
             <div className="ad-soft">

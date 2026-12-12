@@ -3,10 +3,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { api, errText, type GenebankGraph, type GraphNode, type GraphScope, type LessonRow } from '../api'
 import { useRun } from '../state/context'
-import type { Lesson } from '../types'
+import { crowdFitness, jevScore10, type Lesson } from '../types'
+import type { RunState } from '../state/reducer'
+import { useAction } from '../components/useAction'
+import { dot2 } from '../components/dna'
 import { islandColor } from '../theme'
 import { LessonCard } from '../components/bits'
-import { EDGE_STYLE, ForceGraph, LESSON_FAILS, NODE_TYPES, TYPE_COLOR, TYPE_HINT, nodeColor, ownedBy } from '../components/ForceGraph'
+import { EDGE_STYLE, WOULD_COLOR, ForceGraph, LESSON_FAILS, NODE_TYPES, TYPE_COLOR, TYPE_HINT, nodeColor, ownedBy } from '../components/ForceGraph'
 import { canFallBack, fixtureGraph, fixtureLessons, wantFixture } from '../dev/graphFallback'
 
 const SCOPES: [GraphScope, string][] = [
@@ -174,7 +177,7 @@ export function GenebankScreen() {
               ) : t === 'Ad' ? (
                 <span className="sw" style={{ background: `conic-gradient(${islandColor('UK')} 0 33%, ${islandColor('Japan')} 0 66%, ${islandColor('US')} 0)` }} />
               ) : (
-                <span className={'sw' + (t === 'Gene' ? ' sq' : t === 'Island' ? ' ring' : '')} style={t === 'Island' ? { borderColor: c } : { background: c }} />
+                <span className={'sw' + (t === 'Gene' || t === 'Verdict' ? ' sq' : t === 'Island' ? ' ring' : '')} style={t === 'Island' ? { borderColor: c } : { background: c }} />
               )}
               {t}
               <b>{counts[t] ?? 0}</b>
@@ -225,6 +228,20 @@ export function GenebankScreen() {
           <div className="gb-edges">
             {edgeTypes.map(([t, n]) => {
               const st = EDGE_STYLE[t]
+              if (t === 'REACTED_TO')
+                return (
+                  <span key={t} className="gb-edge" style={{ gap: '0.45rem' }} title={`${n} twin reactions (simulated twins), coloured by what the twin would do`}>
+                    REACTED_TO:
+                    {Object.entries(WOULD_COLOR).map(([w, c]) => (
+                      <span key={w} className="row" style={{ gap: '0.2rem' }}>
+                        <svg width="16" height="8">
+                          <line x1="1" y1="4" x2="15" y2="4" stroke={c} strokeWidth={1.6} />
+                        </svg>
+                        {w}
+                      </span>
+                    ))}
+                  </span>
+                )
               return (
                 <span key={t} className="gb-edge" title={`${n} edges`}>
                   <svg width="26" height="8">
@@ -292,6 +309,105 @@ export function GenebankScreen() {
           </div>
         </aside>
       </div>
+      <CrowdVsJev />
+    </div>
+  )
+}
+
+/** CONTRACT §11 named query crowd_vs_jev: ads where the simulated crowd and Jev disagree most. */
+type CvRow = { ad_id?: string; headline?: string; island?: string; generation?: number; crowd?: number; jev?: number; gap?: number; jev_quote?: string; fate?: string }
+function localCrowdVsJev(state: RunState): CvRow[] {
+  return Object.values(state.ads)
+    .map((a) => ({ a, c: crowdFitness(a), j: jevScore10(a) }))
+    .filter((x) => x.c != null && x.j != null)
+    .map(({ a, c, j }) => ({ ad_id: a.id, headline: a.headline, island: a.island, generation: a.generation, crowd: c!, jev: j!, gap: Math.round(Math.abs(c! - j! / 10) * 1000) / 1000, jev_quote: state.jev[a.id]?.quote, fate: a.status }))
+    .sort((x, y) => y.gap - x.gap)
+    .slice(0, 25)
+}
+function CrowdVsJev() {
+  const { state, runId, mode, openAd } = useRun()
+  const act = useAction()
+  const [res, setRes] = useState<{ rows: CvRow[]; ms: number; backend: string; cypher: string; local?: boolean } | null>(null)
+  const run = () =>
+    act.run(async () => {
+      try {
+        if (mode === 'fixture') throw new Error('fixture')
+        const r = await api.query('crowd_vs_jev', undefined, runId)
+        setRes({ rows: r.rows as CvRow[], ms: r.ms, backend: r.backend, cypher: r.cypher })
+      } catch (e) {
+        if (!(mode === 'fixture' || canFallBack())) throw e
+        setRes({ rows: localCrowdVsJev(state), ms: 0, backend: 'computed locally from this run (dev fixture)', cypher: '', local: true })
+      }
+    })
+  const num = (x: unknown) => (typeof x === 'number' ? x : typeof x === 'string' && x.trim() ? Number(x) : null)
+  return (
+    <div className="panel col">
+      <div className="row wrap" style={{ alignItems: 'baseline' }}>
+        <h3>Crowd vs Jev</h3>
+        <span className="small muted">ads where the simulated crowd and Jev, the independent judge, disagree most — across the gene bank</span>
+        <span className="spacer" />
+        <button className="primary" disabled={act.busy} onClick={run}>
+          {act.busy ? 'Querying…' : 'Run crowd_vs_jev'}
+        </button>
+      </div>
+      {act.error && <div className="error">{act.error}</div>}
+      {res && (
+        <>
+          <div className="row small">
+            <span className={'pill ' + (res.local ? 'warn' : 'ok')}>{res.backend || 'gene bank'}</span>
+            {!res.local && <span className="muted">{res.ms.toFixed(1)} ms in bank</span>}
+            <span className="muted">
+              <span className="sim-tag">SIM</span> both judges are AI — crowd 0–1, Jev 0–10, gap = |crowd − Jev/10|
+            </span>
+          </div>
+          {res.rows.length === 0 ? (
+            <div className="faint small">No ads scored by both judges yet.</div>
+          ) : (
+            <table className="rows cv-table">
+              <thead>
+                <tr>
+                  <th>Headline</th>
+                  <th>Island</th>
+                  <th>Crowd</th>
+                  <th>Jev</th>
+                  <th>Gap</th>
+                </tr>
+              </thead>
+              <tbody>
+                {res.rows.map((r, i) => {
+                  const inRun = !!(r.ad_id && state.ads[r.ad_id])
+                  const c = num(r.crowd)
+                  const j = num(r.jev)
+                  const g = num(r.gap)
+                  return (
+                    <tr key={(r.ad_id ?? '') + i} title={r.jev_quote ? `Jev: “${r.jev_quote}”` : undefined}>
+                      <td>
+                        {inRun ? (
+                          <a href="#" onClick={(e) => (e.preventDefault(), openAd(r.ad_id!))} className="serif">
+                            {r.headline ?? r.ad_id}
+                          </a>
+                        ) : (
+                          <span className="serif">{r.headline ?? r.ad_id}</span>
+                        )}
+                        {r.jev_quote && <div className="tiny faint" style={{ fontStyle: 'italic' }}>Jev: “{r.jev_quote}”</div>}
+                      </td>
+                      <td>
+                        <span className="dot" style={{ background: islandColor(r.island ?? '') }} /> {r.island ?? '—'}
+                      </td>
+                      <td className="mono">{dot2(c)}</td>
+                      <td className="mono">{j == null ? '—' : j.toFixed(1)}</td>
+                      <td className="gap">
+                        <b>{g == null ? '—' : g.toFixed(2)}</b>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          )}
+          {res.cypher && <pre className="cypher">{res.cypher}</pre>}
+        </>
+      )}
     </div>
   )
 }

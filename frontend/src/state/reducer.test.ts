@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import fixture from '../dev/fixture.jsonl?raw'
 import type { Event } from '../types'
-import { DEFAULT_SETTINGS, crowdFitness, jevScore10, primaryFitness } from '../types'
+import { DEFAULT_SETTINGS, SOURCE_LABELS, displayJudge, crowdFitness, jevScore10, primaryFitness } from '../types'
 import { initialState, lessonsUsedBy, reduce, reduceAll } from './reducer'
 
 const events: Event[] = fixture
@@ -35,7 +35,7 @@ describe('reducer on the synthetic fixture', () => {
     for (const rs of Object.values(s.reactions))
       for (const r of rs) {
         expect(r.simulated).toBe(true)
-        expect(r.judge).toBe('Simulated panel (LLM fallback)')
+        expect(displayJudge(r.judge)).toBe(SOURCE_LABELS.local_crowd)
       }
     expect(s.finals.brox_imported).toBe(false)
     expect(s.finals.finalist_ids).toHaveLength(3)
@@ -247,6 +247,30 @@ describe('persistent crowd twins (CONTRACT §10 v4)', () => {
     expect(s.crowdInfo.UK).toMatchObject({ reused: 1, new: 1, seq: 1 })
     expect(s.crowdInfo.Japan).toMatchObject({ reused: 0, new: 1 })
     expect(s.twinVotes.ad_1).toEqual({ buy: 1, share: 1, ignore: 1 })
+    expect(s.twinReactions.twin_a).toEqual([{ ad_id: 'ad_1', score: 0.8, would: 'buy', quote: 'yes', seq: 3 }])
+    expect(s.twinReactions.twin_b.map((r) => r.would)).toEqual(['share', 'ignore'])
+    expect(s.twinReactions.twin_c).toBeUndefined()
+  })
+
+  it('keeps jev_fallback logs flagged with their island', () => {
+    const s = reduceAll([
+      mk(0, 'run_started', { run: { id: 'run_t' } }),
+      mk(1, 'log', { level: 'warn', message: 'Jev unavailable', jev_fallback: true, island: 'US', generation: 1 }),
+      mk(2, 'log', { level: 'info', message: 'plain' }),
+    ])
+    expect(s.logs[0]).toMatchObject({ jev_fallback: true, island: 'US', generation: 1 })
+    expect(s.logs[1].jev_fallback).toBeUndefined()
+  })
+
+  it('the synthetic fixture carries twins, votes and Jev verdicts', () => {
+    const f = reduceAll(events)
+    expect(Object.keys(f.twins).length).toBeGreaterThan(10)
+    expect(Object.values(f.twins).every((t) => /not a real person/.test(t.provenance))).toBe(true)
+    expect(f.jev_feasibility?.verdict).toBeTruthy()
+    expect(Object.keys(f.jev).length).toBeGreaterThan(10)
+    expect(f.logs.some((l) => l.jev_fallback)).toBe(true)
+    const tw = Object.keys(f.twinReactions)[0]
+    expect(f.twinReactions[tw].length).toBeGreaterThan(0)
   })
 })
 
@@ -288,5 +312,15 @@ describe('Jev, the independent judge agent (CONTRACT §11)', () => {
     ])
     expect(s.settings.jev_weight).toBe(1)
     expect(s.ads.ad_1.fitness.ensemble).toBe(0.8)
+  })
+})
+
+describe('displayJudge maps legacy judge strings', () => {
+  it('maps the old panel label and judge kinds to today\'s labels', () => {
+    expect(displayJudge('Simulated panel (LLM fallback)')).toBe('Simulated crowd — digital twins (LLM)')
+    expect(displayJudge('local_crowd')).toBe('Simulated crowd — digital twins (LLM)')
+    expect(displayJudge('jev')).toBe(SOURCE_LABELS.jev)
+    expect(displayJudge('Some other judge')).toBe('Some other judge')
+    expect(displayJudge(null)).toBe('')
   })
 })

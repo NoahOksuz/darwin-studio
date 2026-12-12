@@ -4,9 +4,10 @@ import { Link } from 'react-router-dom'
 import { useRun } from '../state/context'
 import { islandsOf, type RunState } from '../state/reducer'
 import { KILLER_LABEL, ORIGIN_LABEL, islandColor } from '../theme'
-import { SOURCE_LABELS, primaryFitness, primaryFitnessKind, type Ad } from '../types'
+import { primaryFitness, primaryFitnessKind, type Ad } from '../types'
 import { CrowdHelix, HelixLink, dot2, numberWord, type CrowdBucket, type StrandKind } from '../components/dna'
 import { SourceBadge } from '../components/bits'
+import { JevVerdictPanel, fitnessKeyLabel, fitnessKeyValue } from '../components/jev'
 
 const PILL_W = 228
 const PILL_H = 40
@@ -79,6 +80,18 @@ function stats(state: RunState) {
 }
 
 export function crowdBuckets(state: RunState, adId: string | null): { buckets: CrowdBucket[]; judge: string | null; kind: string | null } {
+  // CONTRACT §10: the persistent twins' votes (would buy / share / ignore) when the run has them
+  const tv = adId ? state.twinVotes[adId] : null
+  if (tv && tv.buy + tv.share + tv.ignore > 0)
+    return {
+      buckets: [
+        { label: 'would buy', n: tv.buy, tone: 'amber' },
+        { label: 'would share', n: tv.share, tone: 'violet' },
+        { label: 'ignored', n: tv.ignore, tone: 'grey' },
+      ],
+      judge: 'Simulated digital twins — AI-synthesised, not real people',
+      kind: 'local_crowd',
+    }
   const rs = (adId ? state.reactions[adId] : null) ?? []
   const sim = rs.filter((r) => r.judge_kind === 'mirofish' || r.judge_kind === 'local_crowd')
   const use = sim.length ? sim : rs
@@ -194,7 +207,7 @@ export function TreeScreen() {
               >
                 <i className="isl-dot" />
                 <span>{ad.species_name}</span>
-                <b>{kind ? dot2(primaryFitness(ad)) : '—'}</b>
+                <b title={'ensemble' in ad.fitness ? 'ensemble fitness (crowd + Jev)' : 'crowd fitness'}>{kind ? dot2(primaryFitness(ad)) : '—'}</b>
               </button>
             )
           })}
@@ -218,7 +231,7 @@ export function TreeScreen() {
           <i style={{ background: 'var(--grey)' }} />
           Selected out
         </span>
-        <span>Scores are the primary simulated-crowd fitness. Click an idea for its autopsy.</span>
+        <span>Scores are the fitness: the ensemble of crowd and Jev where Jev scored, else the simulated crowd. Click an idea for its autopsy.</span>
       </div>
 
       {featured && (
@@ -254,7 +267,7 @@ export function TreeScreen() {
             <p className="mono-meta">
               {Object.entries(featured.fitness).length
                 ? Object.entries(featured.fitness)
-                    .map(([k, v]) => `${SOURCE_LABELS[k]?.split(' (')[0] ?? k} ${dot2(v)}`)
+                    .map(([k, v]) => `${fitnessKeyLabel(k).split(' — ')[0].split(' (')[0]} ${fitnessKeyValue(k, v)}`)
                     .join(' · ')
                 : 'not yet judged'}
             </p>
@@ -299,9 +312,10 @@ export function TreeScreen() {
             <p>No crowd reactions recorded for this ad yet.</p>
           )}
         </div>
+        {(winner ?? featured) && <JevVerdictPanel ad={(winner ?? featured)!} />}
         <div className="card-p">
           <h4>Fitness by generation</h4>
-          <p>Solid = best, dashed = mean, per island. Primary score from the simulated crowd.</p>
+          <p>Solid = best, dashed = mean, per island. Fitness = ensemble of the simulated crowd and Jev (both AI).</p>
           <svg viewBox={`0 0 ${CW} ${CH}`} style={{ width: '100%' }} className="chart">
             {[0, 0.25, 0.5, 0.75, 1].map((t) => (
               <g key={t}>

@@ -608,6 +608,21 @@ class Evolution:
 
     async def screen(self, g: int) -> None:
         ads = self.ads_of(g, None, (AdStatus.alive,))
+        # Unchanged elite/migrant copies already passed both predators as their source ad: carry the verdict
+        # over instead of re-rolling a non-deterministic LLM check on identical copy.
+        carried = []
+        for ad in ads:
+            src = self.run.ads.get(ad.parents[0]) if ad.origin in ("elite", "migrant") and ad.parents else None
+            if (src is not None and src.killed_by not in ("predator_brand", "predator_truth")
+                    and src.headline == ad.headline and src.script == ad.script):
+                carried.append(ad)
+        for ad in carried:
+            for predator in ("predator_brand", "predator_truth"):
+                await self.emit("predator_verdict", {"ad_id": ad.id, "predator": predator, "verdict": "pass",
+                                                     "reason": f"unchanged copy of {ad.parents[0]}; verdict carried over",
+                                                     "judge": SOURCE_LABELS[predator], "carried": True})
+        carried_ids = {a.id for a in carried}
+        ads = [a for a in ads if a.id not in carried_ids]
         if not ads:
             return
         verdicts = await screen(ads, self.run.brief, self.llm, context={"run_id": self.run.id, "generation": g},

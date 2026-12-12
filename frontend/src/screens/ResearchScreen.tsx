@@ -1,3 +1,4 @@
+import { JevFeasibilityCard } from '../components/jev'
 import { useMemo } from 'react'
 import { api } from '../api'
 import { useRun, type BriefDraft } from '../state/context'
@@ -337,6 +338,8 @@ export function ResearchScreen() {
         )}
         {ui.note && <div className="tiny faint" style={{ marginTop: '0.3rem' }}>{ui.note}</div>}
       </div>
+
+      {(ui.done || researching || state.jev_feasibility) && <JevFeasibilityCard />}
 
       {ui.briefDerived && <DerivedBriefPanel />}
 

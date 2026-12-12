@@ -2,11 +2,12 @@ import { useEffect, useState } from 'react'
 import { api } from '../api'
 import { useRun } from '../state/context'
 import { childrenOf, inspirationsOf, lessonsUsedBy } from '../state/reducer'
-import { GENE_KEYS, SOURCE_LABELS, type Reaction } from '../types'
+import { GENE_KEYS, type Reaction } from '../types'
 import { GENE_LABEL, KILLER_LABEL, ORIGIN_LABEL, fmtPct, fmtUsd, islandColor } from '../theme'
 import { AdVisual, LessonCard, ProviderBadge, SourceBadge } from './bits'
 import { CategoryChip, SourceRefs, useSourceIndex } from '../screens/ResearchScreen'
 import { useAction } from './useAction'
+import { JevSection, TwinVotesLine, fitnessKeyLabel, fitnessKeyValue } from './jev'
 
 export function AdModal({ adId, onClose }: { adId: string; onClose: () => void }) {
   const { state, openAd, readOnly, runId } = useRun()
@@ -168,14 +169,21 @@ export function AdModal({ adId, onClose }: { adId: string; onClose: () => void }
                 <div style={{ fontSize: '1.1rem', marginTop: '0.3rem' }}>{ad.cause_of_death ?? 'no cause recorded'}</div>
               </div>
             )}
+            <JevSection ad={ad} />
             <h4 className="caps muted">Scores by judge</h4>
             {Object.keys(ad.fitness).length === 0 && <div className="faint small">Not judged (yet).</div>}
-            {Object.entries(ad.fitness).map(([k, v]) => (
-              <div key={k} className="row" style={{ justifyContent: 'space-between' }}>
-                <SourceBadge kind={k} label={SOURCE_LABELS[k] ?? k} />
-                <b style={{ fontSize: '1.2rem' }}>{fmtPct(v)}</b>
-              </div>
-            ))}
+            {Object.entries(ad.fitness)
+              .sort(([a], [b]) => Number(a === 'ensemble') - Number(b === 'ensemble'))
+              .map(([k, v]) => (
+                <div key={k} className="row" style={{ justifyContent: 'space-between', borderTop: k === 'ensemble' ? '1px dashed var(--line)' : undefined, paddingTop: k === 'ensemble' ? '0.3rem' : undefined }}>
+                  <SourceBadge kind={k} label={fitnessKeyLabel(k)} />
+                  <b style={{ fontSize: '1.2rem' }} className="mono">
+                    {fitnessKeyValue(k, v)}
+                    {k === 'jev' && <span className="faint tiny">/10</span>}
+                  </b>
+                </div>
+              ))}
+            <TwinVotesLine adId={ad.id} withIgnore />
             {verdicts.length > 0 && (
               <>
                 <h4 className="caps muted">Predators</h4>

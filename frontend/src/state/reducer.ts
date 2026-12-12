@@ -105,6 +105,19 @@ export interface LogLine {
   seq: number
   level: string
   message: string
+  /** CONTRACT §11: Jev failed for this island/generation, those ads keep crowd-only fitness */
+  jev_fallback?: boolean
+  island?: string
+  generation?: number
+}
+
+/** UI-only (CONTRACT §10): one twin's reaction to one ad in this run (twin_reacted) */
+export interface TwinReaction {
+  ad_id: string
+  score: number
+  would: 'buy' | 'share' | 'ignore'
+  quote: string
+  seq: number
 }
 
 export interface RunState {
@@ -158,6 +171,8 @@ export interface RunState {
   crowdInfo: Record<string, { reused: number; new: number; seq: number }>
   /** per ad: twin_reacted counts ("11 would buy · 5 would share · 4 ignored") */
   twinVotes: Record<string, { buy: number; share: number; ignore: number }>
+  /** per twin: its reactions in this run (twin_reacted), twin id -> reactions */
+  twinReactions: Record<string, TwinReaction[]>
   /** CONTRACT §11: Jev's research-gate verdict (jev_feasibility) — mirrors Run.jev_feasibility */
   jev_feasibility: JevFeasibility | null
   /** CONTRACT §11 (UI-only): Jev's per-ad verdicts (jev_scored), ad id -> verdict */
@@ -209,6 +224,7 @@ export function initialState(runId = ''): RunState {
     twins: {},
     crowdInfo: {},
     twinVotes: {},
+    twinReactions: {},
     jev_feasibility: null,
     jev: {},
   }
@@ -350,7 +366,13 @@ export function reduce(prev: RunState, ev: Event): RunState {
       const adId = String(d.ad_id ?? '')
       const w = d.would === 'buy' || d.would === 'share' ? d.would : 'ignore'
       const cur = s.twinVotes[adId] ?? { buy: 0, share: 0, ignore: 0 }
-      s = { ...s, twinVotes: { ...s.twinVotes, [adId]: { ...cur, [w]: cur[w as 'buy' | 'share' | 'ignore'] + 1 } } }
+      const tid = String(d.twin_id ?? '')
+      const tr: TwinReaction = { ad_id: adId, score: Number(d.score ?? 0), would: w, quote: String(d.quote ?? ''), seq: ev.seq }
+      s = {
+        ...s,
+        twinVotes: { ...s.twinVotes, [adId]: { ...cur, [w]: cur[w as 'buy' | 'share' | 'ignore'] + 1 } },
+        twinReactions: tid ? { ...s.twinReactions, [tid]: [...(s.twinReactions[tid] ?? []), tr] } : s.twinReactions,
+      }
       break
     }
     // ---------------------------------------------------------------- Jev, independent judge agent (CONTRACT §11)
@@ -854,7 +876,13 @@ export function reduce(prev: RunState, ev: Event): RunState {
       }
       break
     case 'log': {
-      const logs = [...s.logs, { seq: ev.seq, level: d.level ?? 'info', message: d.message ?? '' }]
+      const line: LogLine = { seq: ev.seq, level: d.level ?? 'info', message: d.message ?? '' }
+      if (d.jev_fallback === true) {
+        line.jev_fallback = true
+        if (d.island != null) line.island = String(d.island)
+        if (d.generation != null) line.generation = Number(d.generation)
+      }
+      const logs = [...s.logs, line]
       s = { ...s, logs: logs.length > LOG_CAP ? logs.slice(-LOG_CAP) : logs }
       if (d.fatal === true) s.status = 'error' // mirrors state.py (CONTRACT §7)
       break

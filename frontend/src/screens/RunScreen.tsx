@@ -13,11 +13,13 @@ import { GraveyardScreen } from './GraveyardScreen'
 import { FinalsScreen } from './FinalsScreen'
 import { WinnerScreen } from './WinnerScreen'
 import { GenebankScreen } from './GenebankScreen'
+import { CrowdScreen } from './CrowdScreen'
 import { fmtUsd } from '../theme'
 import { Finch } from '../components/dna'
 
 const TABS: [string, string][] = [
   ['research', 'Research'],
+  ['crowd', 'Crowd'],
   ['wall', 'Wall'],
   ['tree', 'Lineage'],
   ['islands', 'Islands'],
@@ -127,6 +129,7 @@ export function RunScreen({ mode: baseMode }: { mode: 'live' | 'replay' | 'fixtu
         <div className="run-body">
           <main className="run-main">
             {tab === 'research' && <ResearchScreen />}
+            {tab === 'crowd' && <CrowdScreen />}
             {tab === 'wall' && <WallScreen />}
             {tab === 'tree' && <TreeScreen />}
             {tab === 'islands' && <IslandsScreen />}

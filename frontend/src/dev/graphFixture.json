@@ -1651,6 +1651,442 @@
     ],
     "source": "llm_distilled"
    }
+  },
+  {
+   "id": "Twin:twin_uk_0",
+   "type": "Twin",
+   "label": "Priya, 25-34 · Zone 2 renter, hybrid PM",
+   "props": {
+    "tid": "twin_uk_0",
+    "island": "UK",
+    "name": "Priya",
+    "age_band": "25-34",
+    "occupation": "Product manager",
+    "segment": "Zone 2 renter, hybrid PM",
+    "interests": "independent cafés; rainy walks",
+    "values": "craft over hype",
+    "provenance": "synthesised by LLM from web research — simulated, not a real person",
+    "runs_seen": 2,
+    "created_run_id": "run_sake_01",
+    "last_seen": 1797062400.0
+   }
+  },
+  {
+   "id": "Twin:twin_uk_1",
+   "type": "Twin",
+   "label": "Tom, 35-44 · Walthamstow dad",
+   "props": {
+    "tid": "twin_uk_1",
+    "island": "UK",
+    "name": "Tom",
+    "age_band": "35-44",
+    "occupation": "Secondary teacher",
+    "segment": "Walthamstow dad",
+    "interests": "independent cafés; rainy walks",
+    "values": "craft over hype",
+    "provenance": "synthesised by LLM from web research — simulated, not a real person",
+    "runs_seen": 2,
+    "created_run_id": "run_sake_01",
+    "last_seen": 1797062400.0
+   }
+  },
+  {
+   "id": "Twin:twin_uk_2",
+   "type": "Twin",
+   "label": "Grace, 65+ · Daily regular",
+   "props": {
+    "tid": "twin_uk_2",
+    "island": "UK",
+    "name": "Grace",
+    "age_band": "65+",
+    "occupation": "Retired teacher",
+    "segment": "Daily regular",
+    "interests": "independent cafés; rainy walks",
+    "values": "craft over hype",
+    "provenance": "synthesised by LLM from web research — simulated, not a real person",
+    "runs_seen": 1,
+    "created_run_id": "run_fixture_demo",
+    "last_seen": 1797062400.0
+   }
+  },
+  {
+   "id": "Twin:twin_uk_3",
+   "type": "Twin",
+   "label": "Siobhan, 35-44 · Night-shift nurse",
+   "props": {
+    "tid": "twin_uk_3",
+    "island": "UK",
+    "name": "Siobhan",
+    "age_band": "35-44",
+    "occupation": "Night-shift nurse",
+    "segment": "Night-shift nurse",
+    "interests": "independent cafés; rainy walks",
+    "values": "craft over hype",
+    "provenance": "synthesised by LLM from web research — simulated, not a real person",
+    "runs_seen": 1,
+    "created_run_id": "run_fixture_demo",
+    "last_seen": 1797062400.0
+   }
+  },
+  {
+   "id": "Twin:twin_japan_0",
+   "type": "Twin",
+   "label": "Hana, 25-34 · Shibuya office worker",
+   "props": {
+    "tid": "twin_japan_0",
+    "island": "Japan",
+    "name": "Hana",
+    "age_band": "25-34",
+    "occupation": "Office worker",
+    "segment": "Shibuya office worker",
+    "interests": "independent cafés; rainy walks",
+    "values": "craft over hype",
+    "provenance": "synthesised by LLM from web research — simulated, not a real person",
+    "runs_seen": 2,
+    "created_run_id": "run_sake_01",
+    "last_seen": 1797062400.0
+   }
+  },
+  {
+   "id": "Twin:twin_japan_1",
+   "type": "Twin",
+   "label": "Kenji, 45-54 · Salaryman commuter",
+   "props": {
+    "tid": "twin_japan_1",
+    "island": "Japan",
+    "name": "Kenji",
+    "age_band": "45-54",
+    "occupation": "Salaryman",
+    "segment": "Salaryman commuter",
+    "interests": "independent cafés; rainy walks",
+    "values": "craft over hype",
+    "provenance": "synthesised by LLM from web research — simulated, not a real person",
+    "runs_seen": 2,
+    "created_run_id": "run_sake_01",
+    "last_seen": 1797062400.0
+   }
+  },
+  {
+   "id": "Twin:twin_japan_2",
+   "type": "Twin",
+   "label": "Yui, 18-24 · Design student",
+   "props": {
+    "tid": "twin_japan_2",
+    "island": "Japan",
+    "name": "Yui",
+    "age_band": "18-24",
+    "occupation": "Design student",
+    "segment": "Design student",
+    "interests": "independent cafés; rainy walks",
+    "values": "craft over hype",
+    "provenance": "synthesised by LLM from web research — simulated, not a real person",
+    "runs_seen": 1,
+    "created_run_id": "run_fixture_demo",
+    "last_seen": 1797062400.0
+   }
+  },
+  {
+   "id": "Twin:twin_japan_3",
+   "type": "Twin",
+   "label": "Aiko, 55-64 · Tea-ceremony teacher",
+   "props": {
+    "tid": "twin_japan_3",
+    "island": "Japan",
+    "name": "Aiko",
+    "age_band": "55-64",
+    "occupation": "Tea-ceremony teacher",
+    "segment": "Tea-ceremony teacher",
+    "interests": "independent cafés; rainy walks",
+    "values": "craft over hype",
+    "provenance": "synthesised by LLM from web research — simulated, not a real person",
+    "runs_seen": 1,
+    "created_run_id": "run_fixture_demo",
+    "last_seen": 1797062400.0
+   }
+  },
+  {
+   "id": "Twin:twin_us_0",
+   "type": "Twin",
+   "label": "Marcus, 35-44 · Brooklyn nurse",
+   "props": {
+    "tid": "twin_us_0",
+    "island": "US",
+    "name": "Marcus",
+    "age_band": "35-44",
+    "occupation": "ER nurse",
+    "segment": "Brooklyn nurse",
+    "interests": "independent cafés; rainy walks",
+    "values": "craft over hype",
+    "provenance": "synthesised by LLM from web research — simulated, not a real person",
+    "runs_seen": 2,
+    "created_run_id": "run_sake_01",
+    "last_seen": 1797062400.0
+   }
+  },
+  {
+   "id": "Twin:twin_us_1",
+   "type": "Twin",
+   "label": "Jess, 25-34 · Remote worker",
+   "props": {
+    "tid": "twin_us_1",
+    "island": "US",
+    "name": "Jess",
+    "age_band": "25-34",
+    "occupation": "Remote PM",
+    "segment": "Remote worker",
+    "interests": "independent cafés; rainy walks",
+    "values": "craft over hype",
+    "provenance": "synthesised by LLM from web research — simulated, not a real person",
+    "runs_seen": 2,
+    "created_run_id": "run_sake_01",
+    "last_seen": 1797062400.0
+   }
+  },
+  {
+   "id": "Twin:twin_us_2",
+   "type": "Twin",
+   "label": "Dolores, 55-64 · Diner regular",
+   "props": {
+    "tid": "twin_us_2",
+    "island": "US",
+    "name": "Dolores",
+    "age_band": "55-64",
+    "occupation": "Diner owner",
+    "segment": "Diner regular",
+    "interests": "independent cafés; rainy walks",
+    "values": "craft over hype",
+    "provenance": "synthesised by LLM from web research — simulated, not a real person",
+    "runs_seen": 1,
+    "created_run_id": "run_fixture_demo",
+    "last_seen": 1797062400.0
+   }
+  },
+  {
+   "id": "Twin:twin_us_3",
+   "type": "Twin",
+   "label": "Tyler, 18-24 · College student",
+   "props": {
+    "tid": "twin_us_3",
+    "island": "US",
+    "name": "Tyler",
+    "age_band": "18-24",
+    "occupation": "College freshman",
+    "segment": "College student",
+    "interests": "independent cafés; rainy walks",
+    "values": "craft over hype",
+    "provenance": "synthesised by LLM from web research — simulated, not a real person",
+    "runs_seen": 1,
+    "created_run_id": "run_fixture_demo",
+    "last_seen": 1797062400.0
+   }
+  },
+  {
+   "id": "Verdict:feas_run_sake_01",
+   "type": "Verdict",
+   "label": "Jev feasibility 7.4 · concerns",
+   "props": {
+    "vid": "feas_run_sake_01",
+    "kind": "feasibility",
+    "score": 7.4,
+    "verdict": "concerns",
+    "quote": "A sound idea with a crowded shelf.",
+    "run_id": "run_sake_01",
+    "crowd": -1,
+    "gap": 0,
+    "model": "claude-opus-5-5 (SYNTHETIC FIXTURE)"
+   }
+  },
+  {
+   "id": "Verdict:feas_run_shoe_01",
+   "type": "Verdict",
+   "label": "Jev feasibility 7.4 · concerns",
+   "props": {
+    "vid": "feas_run_shoe_01",
+    "kind": "feasibility",
+    "score": 7.4,
+    "verdict": "concerns",
+    "quote": "A sound idea with a crowded shelf.",
+    "run_id": "run_shoe_01",
+    "crowd": -1,
+    "gap": 0,
+    "model": "claude-opus-5-5 (SYNTHETIC FIXTURE)"
+   }
+  },
+  {
+   "id": "Verdict:feas_run_shoe_02",
+   "type": "Verdict",
+   "label": "Jev feasibility 7.4 · concerns",
+   "props": {
+    "vid": "feas_run_shoe_02",
+    "kind": "feasibility",
+    "score": 7.4,
+    "verdict": "concerns",
+    "quote": "A sound idea with a crowded shelf.",
+    "run_id": "run_shoe_02",
+    "crowd": -1,
+    "gap": 0,
+    "model": "claude-opus-5-5 (SYNTHETIC FIXTURE)"
+   }
+  },
+  {
+   "id": "Verdict:feas_run_fixture_demo",
+   "type": "Verdict",
+   "label": "Jev feasibility 7.4 · concerns",
+   "props": {
+    "vid": "feas_run_fixture_demo",
+    "kind": "feasibility",
+    "score": 7.4,
+    "verdict": "concerns",
+    "quote": "A sound idea with a crowded shelf.",
+    "run_id": "run_fixture_demo",
+    "crowd": -1,
+    "gap": 0,
+    "model": "claude-opus-5-5 (SYNTHETIC FIXTURE)"
+   }
+  },
+  {
+   "id": "Verdict:ad_ad_0001ff3c",
+   "type": "Verdict",
+   "label": "Jev 5.5/10",
+   "props": {
+    "vid": "ad_ad_0001ff3c",
+    "kind": "ad",
+    "score": 5.5,
+    "verdict": "",
+    "quote": "Pretty, but it could be any café.",
+    "run_id": "run_fixture_demo",
+    "ad_id": "ad_0001ff3c",
+    "island": "UK",
+    "crowd": 0.84,
+    "gap": 0.29,
+    "model": "claude-opus-5-5 (SYNTHETIC FIXTURE)"
+   }
+  },
+  {
+   "id": "Verdict:ad_ad_00042772",
+   "type": "Verdict",
+   "label": "Jev 5.6/10",
+   "props": {
+    "vid": "ad_ad_00042772",
+    "kind": "ad",
+    "score": 5.6,
+    "verdict": "",
+    "quote": "Pretty, but it could be any café.",
+    "run_id": "run_fixture_demo",
+    "ad_id": "ad_00042772",
+    "island": "UK",
+    "crowd": 0.61,
+    "gap": 0.05,
+    "model": "claude-opus-5-5 (SYNTHETIC FIXTURE)"
+   }
+  },
+  {
+   "id": "Verdict:ad_ad_000702e5",
+   "type": "Verdict",
+   "label": "Jev 6.8/10",
+   "props": {
+    "vid": "ad_ad_000702e5",
+    "kind": "ad",
+    "score": 6.8,
+    "verdict": "",
+    "quote": "Pretty, but it could be any café.",
+    "run_id": "run_fixture_demo",
+    "ad_id": "ad_000702e5",
+    "island": "Japan",
+    "crowd": 0.57,
+    "gap": 0.11,
+    "model": "claude-opus-5-5 (SYNTHETIC FIXTURE)"
+   }
+  },
+  {
+   "id": "Verdict:ad_ad_000a17eb",
+   "type": "Verdict",
+   "label": "Jev 7.7/10",
+   "props": {
+    "vid": "ad_ad_000a17eb",
+    "kind": "ad",
+    "score": 7.7,
+    "verdict": "",
+    "quote": "Pretty, but it could be any café.",
+    "run_id": "run_fixture_demo",
+    "ad_id": "ad_000a17eb",
+    "island": "Japan",
+    "crowd": 0.6,
+    "gap": 0.17,
+    "model": "claude-opus-5-5 (SYNTHETIC FIXTURE)"
+   }
+  },
+  {
+   "id": "Verdict:ad_ad_000dabc9",
+   "type": "Verdict",
+   "label": "Jev 6.0/10",
+   "props": {
+    "vid": "ad_ad_000dabc9",
+    "kind": "ad",
+    "score": 6.0,
+    "verdict": "",
+    "quote": "Pretty, but it could be any café.",
+    "run_id": "run_fixture_demo",
+    "ad_id": "ad_000dabc9",
+    "island": "US",
+    "crowd": 0.67,
+    "gap": 0.07,
+    "model": "claude-opus-5-5 (SYNTHETIC FIXTURE)"
+   }
+  },
+  {
+   "id": "Verdict:ad_ad_00105972",
+   "type": "Verdict",
+   "label": "Jev 5.5/10",
+   "props": {
+    "vid": "ad_ad_00105972",
+    "kind": "ad",
+    "score": 5.5,
+    "verdict": "",
+    "quote": "Pretty, but it could be any café.",
+    "run_id": "run_fixture_demo",
+    "ad_id": "ad_00105972",
+    "island": "US",
+    "crowd": 0.63,
+    "gap": 0.08,
+    "model": "claude-opus-5-5 (SYNTHETIC FIXTURE)"
+   }
+  },
+  {
+   "id": "Verdict:ad_ad_00134967",
+   "type": "Verdict",
+   "label": "Jev 5.9/10",
+   "props": {
+    "vid": "ad_ad_00134967",
+    "kind": "ad",
+    "score": 5.9,
+    "verdict": "",
+    "quote": "Pretty, but it could be any café.",
+    "run_id": "run_fixture_demo",
+    "ad_id": "ad_00134967",
+    "island": "UK",
+    "crowd": 0.66,
+    "gap": 0.07,
+    "model": "claude-opus-5-5 (SYNTHETIC FIXTURE)"
+   }
+  },
+  {
+   "id": "Verdict:ad_ad_001656f1",
+   "type": "Verdict",
+   "label": "Jev 9.2/10",
+   "props": {
+    "vid": "ad_ad_001656f1",
+    "kind": "ad",
+    "score": 9.2,
+    "verdict": "",
+    "quote": "Pretty, but it could be any café.",
+    "run_id": "run_fixture_demo",
+    "ad_id": "ad_001656f1",
+    "island": "UK",
+    "crowd": 0.6,
+    "gap": 0.32,
+    "model": "claude-opus-5-5 (SYNTHETIC FIXTURE)"
+   }
   }
  ],
  "edges": [
@@ -3513,6 +3949,576 @@
    "source": "Ad:ad_shoe_02_6",
    "target": "Lesson:lsn_b898",
    "type": "USED_LESSON"
+  },
+  {
+   "source": "Twin:twin_uk_0",
+   "target": "Island:UK",
+   "type": "LIVES_IN"
+  },
+  {
+   "source": "Run:run_fixture_demo",
+   "target": "Twin:twin_uk_0",
+   "type": "ASSEMBLED"
+  },
+  {
+   "source": "Run:run_sake_01",
+   "target": "Twin:twin_uk_0",
+   "type": "ASSEMBLED"
+  },
+  {
+   "source": "Twin:twin_uk_0",
+   "target": "Ad:ad_00134967",
+   "type": "REACTED_TO",
+   "props": {
+    "score": 0.82,
+    "would": "share",
+    "run_id": "run_fixture_demo"
+   }
+  },
+  {
+   "source": "Twin:twin_uk_0",
+   "target": "Ad:ad_001656f1",
+   "type": "REACTED_TO",
+   "props": {
+    "score": 0.63,
+    "would": "share",
+    "run_id": "run_fixture_demo"
+   }
+  },
+  {
+   "source": "Twin:twin_uk_0",
+   "target": "Ad:ad_shoe_02_3",
+   "type": "REACTED_TO",
+   "props": {
+    "score": 0.45,
+    "would": "ignore",
+    "run_id": "run_shoe_02"
+   }
+  },
+  {
+   "source": "Twin:twin_uk_1",
+   "target": "Island:UK",
+   "type": "LIVES_IN"
+  },
+  {
+   "source": "Run:run_fixture_demo",
+   "target": "Twin:twin_uk_1",
+   "type": "ASSEMBLED"
+  },
+  {
+   "source": "Run:run_sake_01",
+   "target": "Twin:twin_uk_1",
+   "type": "ASSEMBLED"
+  },
+  {
+   "source": "Twin:twin_uk_1",
+   "target": "Ad:ad_shoe_01_0",
+   "type": "REACTED_TO",
+   "props": {
+    "score": 0.88,
+    "would": "buy",
+    "run_id": "run_shoe_01"
+   }
+  },
+  {
+   "source": "Twin:twin_uk_1",
+   "target": "Ad:ad_sake_01_6",
+   "type": "REACTED_TO",
+   "props": {
+    "score": 0.43,
+    "would": "buy",
+    "run_id": "run_sake_01"
+   }
+  },
+  {
+   "source": "Twin:twin_uk_1",
+   "target": "Ad:ad_0001ff3c",
+   "type": "REACTED_TO",
+   "props": {
+    "score": 0.88,
+    "would": "buy",
+    "run_id": "run_fixture_demo"
+   }
+  },
+  {
+   "source": "Twin:twin_uk_2",
+   "target": "Island:UK",
+   "type": "LIVES_IN"
+  },
+  {
+   "source": "Run:run_fixture_demo",
+   "target": "Twin:twin_uk_2",
+   "type": "ASSEMBLED"
+  },
+  {
+   "source": "Twin:twin_uk_2",
+   "target": "Ad:ad_shoe_02_0",
+   "type": "REACTED_TO",
+   "props": {
+    "score": 0.55,
+    "would": "share",
+    "run_id": "run_shoe_02"
+   }
+  },
+  {
+   "source": "Twin:twin_uk_2",
+   "target": "Ad:ad_0001ff3c",
+   "type": "REACTED_TO",
+   "props": {
+    "score": 0.46,
+    "would": "buy",
+    "run_id": "run_fixture_demo"
+   }
+  },
+  {
+   "source": "Twin:twin_uk_2",
+   "target": "Ad:ad_shoe_01_6",
+   "type": "REACTED_TO",
+   "props": {
+    "score": 0.48,
+    "would": "share",
+    "run_id": "run_shoe_01"
+   }
+  },
+  {
+   "source": "Twin:twin_uk_3",
+   "target": "Island:UK",
+   "type": "LIVES_IN"
+  },
+  {
+   "source": "Run:run_fixture_demo",
+   "target": "Twin:twin_uk_3",
+   "type": "ASSEMBLED"
+  },
+  {
+   "source": "Twin:twin_uk_3",
+   "target": "Ad:ad_sake_01_3",
+   "type": "REACTED_TO",
+   "props": {
+    "score": 0.72,
+    "would": "share",
+    "run_id": "run_sake_01"
+   }
+  },
+  {
+   "source": "Twin:twin_uk_3",
+   "target": "Ad:ad_sake_01_6",
+   "type": "REACTED_TO",
+   "props": {
+    "score": 0.45,
+    "would": "buy",
+    "run_id": "run_sake_01"
+   }
+  },
+  {
+   "source": "Twin:twin_uk_3",
+   "target": "Ad:ad_shoe_02_0",
+   "type": "REACTED_TO",
+   "props": {
+    "score": 0.87,
+    "would": "buy",
+    "run_id": "run_shoe_02"
+   }
+  },
+  {
+   "source": "Twin:twin_japan_0",
+   "target": "Island:Japan",
+   "type": "LIVES_IN"
+  },
+  {
+   "source": "Run:run_fixture_demo",
+   "target": "Twin:twin_japan_0",
+   "type": "ASSEMBLED"
+  },
+  {
+   "source": "Run:run_sake_01",
+   "target": "Twin:twin_japan_0",
+   "type": "ASSEMBLED"
+  },
+  {
+   "source": "Twin:twin_japan_0",
+   "target": "Ad:ad_000a17eb",
+   "type": "REACTED_TO",
+   "props": {
+    "score": 0.87,
+    "would": "ignore",
+    "run_id": "run_fixture_demo"
+   }
+  },
+  {
+   "source": "Twin:twin_japan_0",
+   "target": "Ad:ad_0019f4ca",
+   "type": "REACTED_TO",
+   "props": {
+    "score": 0.37,
+    "would": "buy",
+    "run_id": "run_fixture_demo"
+   }
+  },
+  {
+   "source": "Twin:twin_japan_0",
+   "target": "Ad:ad_shoe_01_1",
+   "type": "REACTED_TO",
+   "props": {
+    "score": 0.86,
+    "would": "buy",
+    "run_id": "run_shoe_01"
+   }
+  },
+  {
+   "source": "Twin:twin_japan_1",
+   "target": "Island:Japan",
+   "type": "LIVES_IN"
+  },
+  {
+   "source": "Run:run_fixture_demo",
+   "target": "Twin:twin_japan_1",
+   "type": "ASSEMBLED"
+  },
+  {
+   "source": "Run:run_sake_01",
+   "target": "Twin:twin_japan_1",
+   "type": "ASSEMBLED"
+  },
+  {
+   "source": "Twin:twin_japan_1",
+   "target": "Ad:ad_shoe_01_7",
+   "type": "REACTED_TO",
+   "props": {
+    "score": 0.87,
+    "would": "share",
+    "run_id": "run_shoe_01"
+   }
+  },
+  {
+   "source": "Twin:twin_japan_1",
+   "target": "Ad:ad_shoe_02_7",
+   "type": "REACTED_TO",
+   "props": {
+    "score": 0.43,
+    "would": "buy",
+    "run_id": "run_shoe_02"
+   }
+  },
+  {
+   "source": "Twin:twin_japan_1",
+   "target": "Ad:ad_000a17eb",
+   "type": "REACTED_TO",
+   "props": {
+    "score": 0.67,
+    "would": "ignore",
+    "run_id": "run_fixture_demo"
+   }
+  },
+  {
+   "source": "Twin:twin_japan_2",
+   "target": "Island:Japan",
+   "type": "LIVES_IN"
+  },
+  {
+   "source": "Run:run_fixture_demo",
+   "target": "Twin:twin_japan_2",
+   "type": "ASSEMBLED"
+  },
+  {
+   "source": "Twin:twin_japan_2",
+   "target": "Ad:ad_001c0098",
+   "type": "REACTED_TO",
+   "props": {
+    "score": 0.71,
+    "would": "ignore",
+    "run_id": "run_fixture_demo"
+   }
+  },
+  {
+   "source": "Twin:twin_japan_2",
+   "target": "Ad:ad_shoe_01_1",
+   "type": "REACTED_TO",
+   "props": {
+    "score": 0.4,
+    "would": "share",
+    "run_id": "run_shoe_01"
+   }
+  },
+  {
+   "source": "Twin:twin_japan_2",
+   "target": "Ad:ad_000702e5",
+   "type": "REACTED_TO",
+   "props": {
+    "score": 0.35,
+    "would": "buy",
+    "run_id": "run_fixture_demo"
+   }
+  },
+  {
+   "source": "Twin:twin_japan_3",
+   "target": "Island:Japan",
+   "type": "LIVES_IN"
+  },
+  {
+   "source": "Run:run_fixture_demo",
+   "target": "Twin:twin_japan_3",
+   "type": "ASSEMBLED"
+  },
+  {
+   "source": "Twin:twin_japan_3",
+   "target": "Ad:ad_000a17eb",
+   "type": "REACTED_TO",
+   "props": {
+    "score": 0.32,
+    "would": "ignore",
+    "run_id": "run_fixture_demo"
+   }
+  },
+  {
+   "source": "Twin:twin_japan_3",
+   "target": "Ad:ad_shoe_01_1",
+   "type": "REACTED_TO",
+   "props": {
+    "score": 0.5,
+    "would": "share",
+    "run_id": "run_shoe_01"
+   }
+  },
+  {
+   "source": "Twin:twin_japan_3",
+   "target": "Ad:ad_shoe_02_7",
+   "type": "REACTED_TO",
+   "props": {
+    "score": 0.38,
+    "would": "buy",
+    "run_id": "run_shoe_02"
+   }
+  },
+  {
+   "source": "Twin:twin_us_0",
+   "target": "Island:US",
+   "type": "LIVES_IN"
+  },
+  {
+   "source": "Run:run_fixture_demo",
+   "target": "Twin:twin_us_0",
+   "type": "ASSEMBLED"
+  },
+  {
+   "source": "Run:run_sake_01",
+   "target": "Twin:twin_us_0",
+   "type": "ASSEMBLED"
+  },
+  {
+   "source": "Twin:twin_us_0",
+   "target": "Ad:ad_sake_01_5",
+   "type": "REACTED_TO",
+   "props": {
+    "score": 0.48,
+    "would": "share",
+    "run_id": "run_sake_01"
+   }
+  },
+  {
+   "source": "Twin:twin_us_0",
+   "target": "Ad:ad_sake_01_2",
+   "type": "REACTED_TO",
+   "props": {
+    "score": 0.85,
+    "would": "share",
+    "run_id": "run_sake_01"
+   }
+  },
+  {
+   "source": "Twin:twin_us_0",
+   "target": "Ad:ad_shoe_01_5",
+   "type": "REACTED_TO",
+   "props": {
+    "score": 0.81,
+    "would": "ignore",
+    "run_id": "run_shoe_01"
+   }
+  },
+  {
+   "source": "Twin:twin_us_1",
+   "target": "Island:US",
+   "type": "LIVES_IN"
+  },
+  {
+   "source": "Run:run_fixture_demo",
+   "target": "Twin:twin_us_1",
+   "type": "ASSEMBLED"
+  },
+  {
+   "source": "Run:run_sake_01",
+   "target": "Twin:twin_us_1",
+   "type": "ASSEMBLED"
+  },
+  {
+   "source": "Twin:twin_us_1",
+   "target": "Ad:ad_000dabc9",
+   "type": "REACTED_TO",
+   "props": {
+    "score": 0.54,
+    "would": "share",
+    "run_id": "run_fixture_demo"
+   }
+  },
+  {
+   "source": "Twin:twin_us_1",
+   "target": "Ad:ad_sake_01_2",
+   "type": "REACTED_TO",
+   "props": {
+    "score": 0.37,
+    "would": "buy",
+    "run_id": "run_sake_01"
+   }
+  },
+  {
+   "source": "Twin:twin_us_1",
+   "target": "Ad:ad_00105972",
+   "type": "REACTED_TO",
+   "props": {
+    "score": 0.88,
+    "would": "ignore",
+    "run_id": "run_fixture_demo"
+   }
+  },
+  {
+   "source": "Twin:twin_us_2",
+   "target": "Island:US",
+   "type": "LIVES_IN"
+  },
+  {
+   "source": "Run:run_fixture_demo",
+   "target": "Twin:twin_us_2",
+   "type": "ASSEMBLED"
+  },
+  {
+   "source": "Twin:twin_us_2",
+   "target": "Ad:ad_shoe_02_2",
+   "type": "REACTED_TO",
+   "props": {
+    "score": 0.65,
+    "would": "ignore",
+    "run_id": "run_shoe_02"
+   }
+  },
+  {
+   "source": "Twin:twin_us_2",
+   "target": "Ad:ad_00105972",
+   "type": "REACTED_TO",
+   "props": {
+    "score": 0.76,
+    "would": "buy",
+    "run_id": "run_fixture_demo"
+   }
+  },
+  {
+   "source": "Twin:twin_us_2",
+   "target": "Ad:ad_shoe_01_2",
+   "type": "REACTED_TO",
+   "props": {
+    "score": 0.64,
+    "would": "share",
+    "run_id": "run_shoe_01"
+   }
+  },
+  {
+   "source": "Twin:twin_us_3",
+   "target": "Island:US",
+   "type": "LIVES_IN"
+  },
+  {
+   "source": "Run:run_fixture_demo",
+   "target": "Twin:twin_us_3",
+   "type": "ASSEMBLED"
+  },
+  {
+   "source": "Twin:twin_us_3",
+   "target": "Ad:ad_00105972",
+   "type": "REACTED_TO",
+   "props": {
+    "score": 0.81,
+    "would": "ignore",
+    "run_id": "run_fixture_demo"
+   }
+  },
+  {
+   "source": "Twin:twin_us_3",
+   "target": "Ad:ad_000dabc9",
+   "type": "REACTED_TO",
+   "props": {
+    "score": 0.63,
+    "would": "share",
+    "run_id": "run_fixture_demo"
+   }
+  },
+  {
+   "source": "Twin:twin_us_3",
+   "target": "Ad:ad_0022d1ae",
+   "type": "REACTED_TO",
+   "props": {
+    "score": 0.5,
+    "would": "share",
+    "run_id": "run_fixture_demo"
+   }
+  },
+  {
+   "source": "Verdict:feas_run_sake_01",
+   "target": "Idea:idea_sake",
+   "type": "JUDGES"
+  },
+  {
+   "source": "Verdict:feas_run_shoe_01",
+   "target": "Idea:idea_shoe",
+   "type": "JUDGES"
+  },
+  {
+   "source": "Verdict:feas_run_shoe_02",
+   "target": "Idea:idea_shoe",
+   "type": "JUDGES"
+  },
+  {
+   "source": "Verdict:feas_run_fixture_demo",
+   "target": "Idea:idea_latte",
+   "type": "JUDGES"
+  },
+  {
+   "source": "Verdict:ad_ad_0001ff3c",
+   "target": "Ad:ad_0001ff3c",
+   "type": "JUDGES"
+  },
+  {
+   "source": "Verdict:ad_ad_00042772",
+   "target": "Ad:ad_00042772",
+   "type": "JUDGES"
+  },
+  {
+   "source": "Verdict:ad_ad_000702e5",
+   "target": "Ad:ad_000702e5",
+   "type": "JUDGES"
+  },
+  {
+   "source": "Verdict:ad_ad_000a17eb",
+   "target": "Ad:ad_000a17eb",
+   "type": "JUDGES"
+  },
+  {
+   "source": "Verdict:ad_ad_000dabc9",
+   "target": "Ad:ad_000dabc9",
+   "type": "JUDGES"
+  },
+  {
+   "source": "Verdict:ad_ad_00105972",
+   "target": "Ad:ad_00105972",
+   "type": "JUDGES"
+  },
+  {
+   "source": "Verdict:ad_ad_00134967",
+   "target": "Ad:ad_00134967",
+   "type": "JUDGES"
+  },
+  {
+   "source": "Verdict:ad_ad_001656f1",
+   "target": "Ad:ad_001656f1",
+   "type": "JUDGES"
   }
  ],
  "cypher": "MATCH (n) WHERE n:Idea OR n:Run OR n:Lesson OR n:Finding OR n:Source OR n:Competitor OR n:Ad OR n:Gene OR n:Island OR n:IslandProfile\nWITH n LIMIT $limit\nOPTIONAL MATCH (n)-[r]->(m)\nRETURN n, r, m",

@@ -7,7 +7,7 @@ import { islandColor } from '../theme'
 
 // ------------------------------------------------------------------ visual language
 
-export const NODE_TYPES = ['Idea', 'Run', 'Island', 'Lesson', 'Ad', 'Gene', 'Finding', 'Source', 'Competitor', 'IslandProfile'] as const
+export const NODE_TYPES = ['Idea', 'Run', 'Island', 'Lesson', 'Ad', 'Gene', 'Finding', 'Source', 'Competitor', 'IslandProfile', 'Twin', 'Verdict'] as const
 
 export const TYPE_COLOR: Record<string, string> = {
   Idea: '#6D4AFF', // violet: the accent
@@ -20,6 +20,8 @@ export const TYPE_COLOR: Record<string, string> = {
   Source: '#A49DB4', // grey-lilac
   Competitor: '#F2A33A', // amber
   IslandProfile: '#3E9C8F', // teal
+  Twin: '#E0A050', // amber-ish: a simulated crowd twin (person glyph)
+  Verdict: '#6D4AFF', // violet square: a Jev verdict
 }
 const FALLBACK = '#9A93A8'
 export const LESSON_FAILS = '#D9453A'
@@ -35,6 +37,8 @@ export const TYPE_HINT: Record<string, string> = {
   Source: 'a web source',
   Competitor: 'a competitor',
   IslandProfile: 'a researched market profile',
+  Twin: 'a simulated crowd twin (AI-synthesised, not a real person), reused across runs',
+  Verdict: "Jev's verdict (independent judge agent) on an idea or an ad",
 }
 
 interface EdgeStyle {
@@ -60,7 +64,14 @@ export const EDGE_STYLE: Record<string, EdgeStyle> = {
   KILLED_BY: { color: '#D9453A', width: 1.1, alpha: 0.55, dash: [6, 3] },
   RESEARCHED: { color: '#8A839C', width: 0.5, alpha: 0.18 },
   BRED: { color: '#8A839C', width: 0.5, alpha: 0.2 },
+  LIVES_IN: { color: '#E0A050', width: 0.5, alpha: 0.22 },
+  ASSEMBLED: { color: '#8A839C', width: 0.5, alpha: 0.2 },
+  DERIVED_FROM: { color: '#B07AE0', width: 0.7, alpha: 0.35, dash: [2, 3] },
+  REACTED_TO: { color: '#B9B3C6', width: 1, alpha: 0.55 },
+  JUDGES: { color: '#6D4AFF', width: 1.2, alpha: 0.6, dash: [4, 2] },
 }
+/** REACTED_TO edges are coloured by what the twin would do (props.would). */
+export const WOULD_COLOR: Record<string, string> = { buy: '#F2A33A', share: '#6D4AFF', ignore: '#B9B3C6' }
 const EDGE_FALLBACK: EdgeStyle = { color: '#9A93A8', width: 0.6, alpha: 0.25 }
 const isDark = () => typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-color-scheme: dark)').matches
 /** canvas can't read light-dark(): resolve the paper / ink pair per draw */
@@ -77,7 +88,7 @@ export function adFitness(p: Record<string, unknown>): number | null {
   const f = p.fitness ?? p.primary_fitness ?? p.score
   if (f && typeof f === 'object') {
     const m = f as Record<string, unknown>
-    return num(m.mirofish) ?? num(m.local_crowd) ?? null
+    return num(m.ensemble) ?? num(m.mirofish) ?? num(m.local_crowd) ?? null
   }
   return num(f)
 }
@@ -114,6 +125,10 @@ export function nodeRadius(n: GraphNode): number {
       return 4.5
     case 'Gene':
       return 4
+    case 'Twin':
+      return 4.5
+    case 'Verdict':
+      return 3.8
     case 'Source':
       return 3.5
     default:
@@ -130,7 +145,7 @@ export function ownedBy(n: GraphNode, runId: string): boolean {
 // ------------------------------------------------------------------ component
 
 type SimNode = d3.SimulationNodeDatum & GraphNode & { r: number; color: string; level: number }
-type SimLink = d3.SimulationLinkDatum<SimNode> & { type: string; source: SimNode; target: SimNode }
+type SimLink = d3.SimulationLinkDatum<SimNode> & { type: string; source: SimNode; target: SimNode; would?: string }
 
 export interface ForceGraphProps {
   nodes: GraphNode[]
@@ -201,7 +216,7 @@ export function ForceGraph({ nodes, edges, runId, hiddenTypes, selectedId, onSel
         const hot = focus && (s.id === focus.id || g.id === focus.id)
         const a = Math.min(alphaOf(s), alphaOf(g))
         ctx.globalAlpha = hot ? Math.min(1, st.alpha + 0.4) : st.alpha * a
-        ctx.strokeStyle = st.color
+        ctx.strokeStyle = l.would ? WOULD_COLOR[l.would] ?? st.color : st.color
         ctx.lineWidth = (hot ? st.width + 0.8 : st.width) / Math.sqrt(t.k)
         if (st.dash) ctx.setLineDash(st.dash.map((d) => d / Math.sqrt(t.k)))
         else if (st.flow && (s.level > 0 || g.level > 0 || hot)) ctx.setLineDash([6 / Math.sqrt(t.k), 5 / Math.sqrt(t.k)])
@@ -228,8 +243,14 @@ export function ForceGraph({ nodes, edges, runId, hiddenTypes, selectedId, onSel
           ctx.lineTo(n.x, n.y! + r)
           ctx.lineTo(n.x - r, n.y!)
           ctx.closePath()
-        } else if (n.type === 'Gene') {
+        } else if (n.type === 'Gene' || n.type === 'Verdict') {
           ctx.rect(n.x - n.r, n.y! - n.r, n.r * 2, n.r * 2)
+        } else if (n.type === 'Twin') {
+          // a tiny person: head + shoulders
+          ctx.arc(n.x, n.y! - n.r * 0.55, n.r * 0.55, 0, Math.PI * 2)
+          ctx.moveTo(n.x + n.r, n.y! + n.r)
+          ctx.arc(n.x, n.y! + n.r, n.r, 0, Math.PI, true)
+          ctx.closePath()
         } else ctx.arc(n.x, n.y!, n.r, 0, Math.PI * 2)
         if (n.type === 'Island') {
           ctx.fillStyle = INK.paper
@@ -457,7 +478,7 @@ export function ForceGraph({ nodes, edges, runId, hiddenTypes, selectedId, onSel
     const links: SimLink[] = []
     for (const e of edges) {
       const s = byId.get(e.source), t = byId.get(e.target)
-      if (s && t && s !== t) links.push({ source: s, target: t, type: e.type })
+      if (s && t && s !== t) links.push({ source: s, target: t, type: e.type, would: e.type === 'REACTED_TO' && e.props?.would != null ? String(e.props.would) : undefined })
     }
     // new nodes start next to a known neighbour (or near the centre)
     let fresh = 0

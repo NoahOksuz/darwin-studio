@@ -6,10 +6,11 @@ import { useRun } from '../state/context'
 import { CrowdHelix, dot2 } from '../components/dna'
 import { crowdBuckets } from './TreeScreen'
 import type { RunState } from '../state/reducer'
-import { SOURCE_LABELS, primaryFitness, primaryFitnessKind, type Ad } from '../types'
+import { SOURCE_LABELS, crowdFitness, primaryFitness, primaryFitnessKind, type Ad } from '../types'
 import { fmtPct, islandColor } from '../theme'
 import { AdVisual, SourceBadge } from '../components/bits'
 import { useAction } from '../components/useAction'
+import { JevVerdictPanel } from '../components/jev'
 
 /** Real brox score = ad.fitness.brox (latest import, non-simulated reactions only — same as the backend). */
 function broxScore(state: RunState, ad: Ad): { score: number; n: number } | null {
@@ -138,7 +139,7 @@ export function FinalsScreen() {
                   <h4>Simulated crowd (MiroFish or LLM panel)</h4>
                   <div className="row" style={{ justifyContent: 'space-between' }}>
                     <SourceBadge kind={kind} label={kind ? SOURCE_LABELS[kind] : 'not judged'} simulated />
-                    <b className="score-n">{kind ? dot2(primaryFitness(ad)) : '—'}</b>
+                    <b className="score-n">{kind ? dot2(crowdFitness(ad)) : '—'}</b>
                   </div>
                   {(() => {
                     const cb = crowdBuckets(state, ad.id)
@@ -157,6 +158,7 @@ export function FinalsScreen() {
                     ) : null
                   })()}
                 </div>
+                <JevVerdictPanel ad={ad} compact />
                 <div className="score-col">
                   <h4>brox twins (real-person twins)</h4>
                   {bx ? (
@@ -273,7 +275,7 @@ export function FinalsScreen() {
             </button>
           ) : (
             <div className="reveal" style={{ width: '100%' }}>
-              <div className="caps muted">Simulated crowd's favourite</div>
+              <div className="caps muted">{finalists.some((a) => 'ensemble' in a.fitness) ? 'Simulated favourite (ensemble: crowd + Jev)' : "Simulated crowd's favourite"}</div>
               <h2 className="serif">
                 {crowdFav ? `${labelOf[crowdFav.id]} · ${crowdFav.species_name}` : '—'}
               </h2>

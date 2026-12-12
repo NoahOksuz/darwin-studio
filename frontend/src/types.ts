@@ -25,7 +25,7 @@ export type JudgeKind =
 
 export const SOURCE_LABELS: Record<string, string> = {
   mirofish: 'Simulated crowd (MiroFish)',
-  local_crowd: 'Simulated panel (LLM fallback)',
+  local_crowd: 'Simulated crowd — digital twins (LLM)',
   brox: 'brox twins (real-person twins)',
   brox_manual: 'brox twins (real-person twins) — imported by hand',
   brox_test: 'TEST FIXTURE / synthetic paste — NOT real brox data',
@@ -33,6 +33,17 @@ export const SOURCE_LABELS: Record<string, string> = {
   predator_brand: 'Predator: brand-safety agent (LLM)',
   predator_truth: 'Predator: truth/claims agent (LLM)',
   jev: 'Jev — independent judge agent (Claude Opus)',
+}
+
+/** Judge labels recorded by older backends -> today's label (recorded runs keep the old strings in their events). */
+export const LEGACY_JUDGE_LABELS: Record<string, string> = {
+  'Simulated panel (LLM fallback)': SOURCE_LABELS.local_crowd,
+}
+
+/** Display label for a judge: accepts a judge kind or a recorded judge string (legacy strings are mapped). */
+export function displayJudge(s?: string | null): string {
+  if (!s) return ''
+  return SOURCE_LABELS[s] ?? LEGACY_JUDGE_LABELS[s] ?? s
 }
 
 // ---- Research (CONTRACT §8 v2): the ONLY human input is the idea ----

@@ -130,6 +130,8 @@ export interface GraphEdge {
   source: string
   target: string
   type: string
+  /** CONTRACT §10: optional edge properties (REACTED_TO: {score, would, run_id}) */
+  props?: Record<string, unknown>
 }
 
 export interface GenebankGraph {

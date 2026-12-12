@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api'
 import { useRun } from '../state/context'
-import { GENE_KEYS, type GeneKey } from '../types'
+import { GENE_KEYS, displayJudge, type GeneKey } from '../types'
 import { GENE_LABEL, fmtUsd, islandColor } from '../theme'
 import { useAction } from './useAction'
+import { weightCaption } from './jev'
 
 function pressureText(p: number, parents: number) {
   const k = 2 + Math.round(4 * p)
@@ -23,8 +24,15 @@ export function BreederPanel() {
   const [forkGen, setForkGen] = useState<number | ''>('')
 
   useEffect(() => setPressure(state.settings.selection_pressure), [state.settings.selection_pressure])
+  const curW = state.settings.jev_weight ?? 0.5
+  const [jevWeight, setJevWeight] = useState(curW)
+  useEffect(() => setJevWeight(curW), [curW])
 
   const gen = state.generations.find((g) => g.index === state.current_generation)
+  // Jev has scored this generation -> fitness is the crowd + Jev ensemble
+  const jevOn =
+    Object.values(state.jev).some((v) => v.generation === state.current_generation) ||
+    (gen?.ad_ids ?? []).some((id) => 'jev' in (state.ads[id]?.fitness ?? {}))
   const awaiting = state.status === 'awaiting_approval'
   const researchGate = state.status === 'awaiting_research_approval'
   const researching = state.status === 'researching'
@@ -53,10 +61,15 @@ export function BreederPanel() {
           </div>
           <div className="muted">
             Status: <b>{state.status}</b>
-            {gen?.judge_used && (
+            {(jevOn || gen?.judge_used) && (
               <>
                 {' '}
-                · judge: <b>{gen.judge_used}</b>
+                · judge:{' '}
+                <b>
+                  {jevOn
+                    ? `Digital twin crowd + Jev (ensemble, Jev weight ${Math.round(curW * 100) / 100})`
+                    : displayJudge(gen?.judge_used)}
+                </b>
               </>
             )}
           </div>
@@ -222,6 +235,40 @@ export function BreederPanel() {
         </button>
       </section>
 
+      <section className="jev-weight">
+        <h3>Jev weight</h3>
+        <div className="row">
+          <span className="tiny muted">crowd</span>
+          <input
+            type="range"
+            min={0}
+            max={1}
+            step={0.05}
+            value={jevWeight}
+            disabled={readOnly}
+            aria-label="Jev weight: 0 = crowd only, 1 = Jev only"
+            onChange={(e) => setJevWeight(Number(e.target.value))}
+          />
+          <span className="tiny muted">Jev</span>
+          <b style={{ width: '2.6rem', textAlign: 'right' }}>{jevWeight.toFixed(2)}</b>
+        </div>
+        <div className="cap">{weightCaption(jevWeight)}</div>
+        <div className="tiny muted">fitness = (1 − w)·crowd + w·Jev. Both judges are AI or simulated.</div>
+        <button
+          className="sm"
+          style={{ marginTop: '0.4rem' }}
+          disabled={dis || Math.abs(jevWeight - curW) < 1e-6}
+          onClick={() =>
+            act.run(
+              () => api.settings(runId, { jev_weight: jevWeight }, why() || 'Jev weight change').then(done),
+              'Jev weight set',
+            )
+          }
+        >
+          Apply Jev weight
+        </button>
+      </section>
+
       <section>
         <h3>Lock a gene</h3>
         <div className="row">
@@ -334,8 +381,8 @@ export function BreederPanel() {
             .filter((l) => l.level !== 'info')
             .slice(-5)
             .map((l) => (
-              <div key={l.seq} className={l.level === 'error' ? 'error' : 'notice'} style={{ marginBottom: '0.3rem' }}>
-                {l.message}
+              <div key={l.seq} className={l.level === 'error' ? 'error' : 'notice'} style={{ marginBottom: '0.3rem' }} title={l.message}>
+                {l.jev_fallback ? `Jev unavailable — crowd-only fitness for ${l.island ?? 'the feasibility check'}${l.generation != null ? ` (gen ${l.generation})` : ''}` : l.message}
               </div>
             ))}
         </section>

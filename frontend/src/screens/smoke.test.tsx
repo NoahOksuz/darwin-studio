@@ -13,6 +13,7 @@ import { GraveyardScreen } from './GraveyardScreen'
 import { FinalsScreen } from './FinalsScreen'
 import { WinnerScreen } from './WinnerScreen'
 import { GenebankScreen } from './GenebankScreen'
+import { CrowdScreen } from './CrowdScreen'
 import graphFixture from '../dev/graphFixture.json'
 import { NODE_TYPES } from '../components/ForceGraph'
 import { BreederPanel } from '../components/BreederPanel'
@@ -36,11 +37,22 @@ function render(node: React.ReactNode, upto = events.length) {
 describe('screens render from fixture state', () => {
   for (const upto of [1, 12, 40, 60, 120, events.length]) {
     it(`renders all screens after ${upto} events`, () => {
-      for (const el of [<ResearchScreen />, <WallScreen />, <TreeScreen />, <IslandsScreen />, <GraveyardScreen />, <FinalsScreen />, <WinnerScreen />, <GenebankScreen />, <BreederPanel />]) {
+      for (const el of [<ResearchScreen />, <WallScreen />, <TreeScreen />, <IslandsScreen />, <GraveyardScreen />, <FinalsScreen />, <WinnerScreen />, <GenebankScreen />, <CrowdScreen />, <BreederPanel />]) {
         expect(render(el, upto).length).toBeGreaterThan(50)
       }
     })
   }
+  it('crowd tab keeps the honesty label; Jev shows on research, finals and winner', () => {
+    const crowd = render(<CrowdScreen />)
+    expect(crowd).toContain('Not real people')
+    expect(crowd).toContain('twins per market')
+    expect(render(<ResearchScreen />)).toContain('Jev on feasibility')
+    const fin = render(<FinalsScreen />)
+    expect(fin).toContain('Jev score')
+    expect(fin).toContain('would buy')
+    expect(render(<WinnerScreen />)).toMatch(/Jev&#x27;s verdict|The crowd&#x27;s verdict/)
+    expect(render(<WallScreen />)).toContain('Ensemble (crowd + Jev)')
+  })
   it('finals never fakes brox', () => {
     const html = render(<FinalsScreen />)
     expect(html).toContain('awaiting brox import')
