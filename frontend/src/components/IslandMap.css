@@ -1,0 +1,55 @@
+.island-map {
+  --im-ink: light-dark(rgba(28, 24, 48, 0.28), rgba(251, 250, 247, 0.22));
+  --im-fill: light-dark(rgba(109, 74, 255, 0.035), rgba(251, 250, 247, 0.03));
+  --im-bg: light-dark(#FBFAF7, #1C1830);
+  width: 100%;
+  height: auto;
+  display: block;
+  max-height: 68vh;
+}
+.island-map .im-land path {
+  fill: var(--im-fill);
+  stroke: var(--im-ink);
+  stroke-width: 0.5;
+  vector-effect: non-scaling-stroke;
+}
+.island-map .im-island {
+  fill: color-mix(in srgb, var(--ic) 26%, transparent);
+  stroke: var(--ic);
+  stroke-width: 1;
+  cursor: pointer;
+  transition: fill 0.18s ease;
+}
+.island-map .im-island.hot {
+  fill: color-mix(in srgb, var(--ic) 55%, transparent);
+}
+.island-map .im-pin { cursor: pointer; }
+.island-map .im-name {
+  font-family: var(--serif, Georgia, serif);
+  font-size: 22px;
+  font-weight: 600;
+  paint-order: stroke;
+  stroke: var(--im-bg);
+  stroke-width: 4px;
+}
+.island-map .im-meta {
+  font-family: var(--mono, ui-monospace, monospace);
+  font-size: 12px;
+  fill: light-dark(rgba(28, 24, 48, 0.7), rgba(251, 250, 247, 0.7));
+  paint-order: stroke;
+  stroke: var(--im-bg);
+  stroke-width: 3px;
+}
+.island-map .im-pin.hot .im-name { text-decoration: underline; }
+.island-map .im-arcs path {
+  fill: none;
+  stroke-width: 1.4;
+  stroke-dasharray: 4 6;
+  opacity: 0.55;
+  animation: im-dash 1.6s linear infinite;
+  pointer-events: none;
+}
+@keyframes im-dash { to { stroke-dashoffset: -20; } }
+@media (prefers-reduced-motion: reduce) {
+  .island-map .im-arcs path { animation: none; }
+}

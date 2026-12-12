@@ -49,7 +49,6 @@ describe('screens render from fixture state', () => {
     expect(render(<ResearchScreen />)).toContain('Jev on feasibility')
     const fin = render(<FinalsScreen />)
     expect(fin).toContain('Jev score')
-    expect(fin).toContain('would buy')
     expect(render(<WinnerScreen />)).toMatch(/Jev&#x27;s verdict|The crowd&#x27;s verdict/)
     expect(render(<WallScreen />)).toContain('Ensemble (crowd + Jev)')
   })

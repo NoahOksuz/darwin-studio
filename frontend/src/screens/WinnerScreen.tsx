@@ -1,25 +1,50 @@
+import { useEffect } from 'react'
 import { useRun } from '../state/context'
-import { lineagePath, opinionsCount } from '../state/reducer'
+import { lineagePath, opinionsCount, type RunState } from '../state/reducer'
 import { GENE_KEYS, primaryFitness, type Ad } from '../types'
 import { GENE_LABEL, fmtUsd, islandColor } from '../theme'
 import { HelixLink } from '../components/dna'
 import { AdVisual, LessonCard } from '../components/bits'
 import { JevVerdictPanel } from '../components/jev'
-import { WinnerVideo } from '../components/WinnerVideo'
+import { WinnerVideo, adVideo } from '../components/WinnerVideo'
+import { FinalsScreen } from './FinalsScreen'
 
+/** The winner (run_finished), else the provisional leader among finalists / living ads. */
+export function pickWinner(state: RunState): { winner?: Ad; provisional: boolean } {
+  const w = state.winnerId ? state.ads[state.winnerId] : undefined
+  if (w) return { winner: w, provisional: false }
+  const pool = (state.finals.finalist_ids.length ? state.finals.finalist_ids.map((id) => state.ads[id]) : Object.values(state.ads)).filter(
+    (a) => a && (a.status === 'alive' || a.status === 'rescued'),
+  )
+  return { winner: pool.sort((a, b) => primaryFitness(b) - primaryFitness(a))[0], provisional: true }
+}
+
+/** Old /winner links: the Finals podium with the winner pop-up open. */
 export function WinnerScreen() {
-  const { state, openAd } = useRun()
-  let winner: Ad | undefined = state.winnerId ? state.ads[state.winnerId] : undefined
-  let provisional = false
-  if (!winner) {
-    const pool = (state.finals.finalist_ids.length ? state.finals.finalist_ids.map((id) => state.ads[id]) : Object.values(state.ads)).filter(
-      (a) => a && (a.status === 'alive' || a.status === 'rescued'),
-    )
-    winner = pool.sort((a, b) => primaryFitness(b) - primaryFitness(a))[0]
-    provisional = true
-  }
-  if (!winner) return <div className="empty">No winner yet — evolution takes time.</div>
+  return <FinalsScreen openWinner />
+}
 
+/** Pop-up with the entire idea: 20 s video, headline, script, genome, lineage, lessons. */
+export function WinnerModal({ ad, provisional, label, onClose }: { ad: Ad; provisional: boolean; label?: string; onClose: () => void }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [onClose])
+  return (
+    <div className="modal-bg" onClick={onClose}>
+      <div className="modal" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+        <button className="close ghost" onClick={onClose}>
+          Close ✕
+        </button>
+        <WinnerDetail winner={ad} provisional={provisional} label={label} />
+      </div>
+    </div>
+  )
+}
+
+function WinnerDetail({ winner, provisional, label }: { winner: Ad; provisional: boolean; label?: string }) {
+  const { state, openAd } = useRun()
   const c = islandColor(winner.island)
   const path = lineagePath(state, winner.id).reverse()
   const st = state.finishStats ?? {}
@@ -34,13 +59,13 @@ export function WinnerScreen() {
 
   return (
     <div className="col" style={{ gap: '2rem' }}>
-    <WinnerVideo ad={winner} provisional={provisional} />
+    {(!label || adVideo(winner)) && <WinnerVideo ad={winner} provisional={provisional} />}
     <div className="winner">
       <AdVisual ad={winner} brand={state.brief.brand} scale={1.4} />
       <div className="col" style={{ gap: '1.1rem' }}>
         <div className="mono-meta row" style={{ gap: '0.45rem' }}>
           <span className="dot" style={{ background: c }} />
-          {provisional ? 'Current leader (provisional — run not finished)' : 'The winning genome'} · {winner.species_name} · {winner.island} · gen {winner.generation}
+          {label ?? (provisional ? 'Current leader (provisional — run not finished)' : 'The winning genome')} · {winner.species_name} · {winner.island} · gen {winner.generation}
         </div>
         <h1 className="sentence" style={{ fontSize: 'clamp(36px, 3.4vw, 56px)' }}>{winner.headline}</h1>
         <div className="muted" style={{ fontSize: '1.1rem' }}>

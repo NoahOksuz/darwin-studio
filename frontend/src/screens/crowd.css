@@ -1,0 +1,32 @@
+.crowd-room-wrap { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 1.2rem; align-items: start; }
+@media (max-width: 1100px) { .crowd-room-wrap { grid-template-columns: minmax(0, 1fr); } }
+.crowd-room { position: relative; background: var(--paper); border: 1px solid var(--line); border-radius: 18px; padding: 0.6rem; box-shadow: var(--elev); }
+.crowd-room svg { display: block; width: 100%; height: auto; }
+.crowd-room .room-wall { fill: var(--bg); stroke: var(--line); stroke-width: 1.5; }
+.crowd-room .room-floor { fill: var(--soft); stroke: var(--line); stroke-width: 1.5; }
+.crowd-room .room-label { font: 600 15px var(--sans); letter-spacing: 0.08em; text-transform: uppercase; }
+.crowd-room .room-sub { font: italic 13px var(--serif); fill: var(--muted); }
+.crowd-room .stick { cursor: pointer; transition: transform 0.15s ease; transform-box: fill-box; transform-origin: 50% 100%; }
+.crowd-room .stick:hover, .crowd-room .stick.on { transform: translateY(-4px) scale(1.08); }
+.crowd-room .stick .body { fill: none; stroke: var(--ink); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.crowd-room .stick .dress { stroke: var(--ink); stroke-width: 2.4; stroke-linejoin: round; }
+.crowd-room .stick .head { stroke: var(--ink); stroke-width: 2.4; }
+.crowd-room .stick .hair { fill: var(--ink); stroke: none; }
+.crowd-room .stick .shadow { fill: var(--line); stroke: none; }
+.crowd-room .stick .hit { fill: transparent; stroke: none; }
+.crowd-room .stick .badge { stroke: var(--paper); stroke-width: 1.5; }
+.crowd-tip { position: absolute; z-index: 5; width: 330px; background: var(--paper); border: 1px solid var(--line); border-radius: 14px; box-shadow: var(--elev); padding: 0.9rem 1rem; display: flex; flex-direction: column; gap: 0.35rem; pointer-events: auto; }
+.crowd-tip h3 { margin: 0; font-family: var(--serif); font-size: 1.4rem; }
+.crowd-tip .tags { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+.crowd-tip .tags span { font-size: 0.72rem; padding: 0.1rem 0.45rem; border-radius: 99px; background: var(--soft); color: var(--muted); }
+.crowd-tip .q { font-family: var(--serif); font-style: italic; font-size: 0.95rem; }
+.crowd-tip .would, .crowd-feed .would { font: 600 0.68rem var(--mono); text-transform: uppercase; padding: 0.05rem 0.4rem; border-radius: 6px; }
+.would.buy { background: var(--ambg); color: var(--amtext); }
+.would.share { background: var(--soft); color: var(--violet); }
+.would.ignore { background: var(--soft); color: var(--faint); }
+.crowd-feed { background: var(--paper); border: 1px solid var(--line); border-radius: 18px; padding: 0.9rem 1rem; display: flex; flex-direction: column; gap: 0.6rem; max-height: 640px; overflow: auto; }
+.crowd-feed .item { display: flex; flex-direction: column; gap: 0.2rem; padding-bottom: 0.55rem; border-bottom: 1px solid var(--line); cursor: pointer; }
+.crowd-feed .item:last-child { border-bottom: 0; }
+.crowd-feed .who { display: flex; gap: 0.4rem; align-items: center; font-size: 0.85rem; font-weight: 600; }
+.crowd-feed .who i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.crowd-feed .q { font-family: var(--serif); font-style: italic; font-size: 0.9rem; color: var(--muted); }

@@ -27,7 +27,6 @@ const TABS: [string, string][] = [
   ['graveyard', 'Graveyard'],
   ['genebank', 'Gene bank'],
   ['finals', 'Finals'],
-  ['winner', 'Winner'],
   ['scripts', 'Scripts'],
 ]
 export const FIXTURE_RUN_ID = 'run_fixture_demo'
@@ -93,7 +92,7 @@ export function RunScreen({ mode: baseMode }: { mode: 'live' | 'replay' | 'fixtu
                 New brief
               </Link>
               {TABS.map(([k, label]) => (
-                <NavLink key={k} to={`${basePath}/${k}${qs}`} className={() => (tab === k ? 'active' : '')}>
+                <NavLink key={k} to={`${basePath}/${k}${qs}`} className={() => (tab === k || (k === 'finals' && tab === 'winner') ? 'active' : '')}>
                   {label}
                 </NavLink>
               ))}

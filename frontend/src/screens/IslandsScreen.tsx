@@ -5,6 +5,7 @@ import { islandsOf, type RunState } from '../state/reducer'
 import { GENE_KEYS, primaryFitness, type Ad } from '../types'
 import { GENE_LABEL, ISLAND_SUBTITLE, islandColor } from '../theme'
 import { useAction } from '../components/useAction'
+import { IslandMap, type Migration } from '../components/IslandMap'
 
 function dominant(state: RunState, island: string) {
   const all = Object.values(state.ads).filter((a) => a.island === island)
@@ -72,15 +73,76 @@ export function IslandsScreen() {
   const [ins, setIns] = useState<(GenebankQueryResult & { clientMs: number }) | null>(null)
   const recordedInsights = [...state.genebankQueries].reverse().find((q) => q.name === 'winning_insights')
   const lastStreamQuery = [...state.genebankQueries].reverse().find((q) => q.name !== 'winning_insights')
+  const [sel, setSel] = useState<string | null>(null)
+
+  const allAds = Object.values(state.ads)
+  const pins = islands.map((isl) => {
+    const mine = allAds.filter((x) => x.island === isl)
+    const scored = mine.filter((x) => Object.keys(x.fitness).length > 0)
+    return { island: isl, count: mine.length, best: scored.length ? Math.max(...scored.map(primaryFitness)) : null }
+  })
+  const migSet = new Map<string, Migration>()
+  for (const ad of allAds) {
+    if (ad.origin !== 'migrant') continue
+    for (const pid of ad.parents) {
+      const from = state.ads[pid]?.island
+      if (from && from !== ad.island) migSet.set(`${from}>${ad.island}`, { from, to: ad.island })
+    }
+  }
+  const migrations = [...migSet.values()]
+
+  if (!sel || !islands.includes(sel)) {
+    return (
+      <div className="col" style={{ gap: '1rem' }}>
+        <div className="col" style={{ gap: '0.3rem' }}>
+          <span className="mono-meta">Islands · {islands.join(' / ')}</span>
+          <h1 className="sentence">Same brief, {islands.length === 3 ? 'three' : islands.length} cultures, divergent species.</h1>
+          <span className="small muted">Click an island to see its species, research profile and the gene bank.</span>
+        </div>
+        <IslandMap pins={pins} migrations={migrations} onSelect={setSel} />
+      </div>
+    )
+  }
+
+  const selAds = allAds.filter((x) => x.island === sel)
+  const bestAd = selAds.filter((x) => Object.keys(x.fitness).length > 0).sort((p, q) => primaryFitness(q) - primaryFitness(p))[0]
+  const living = selAds.filter((x) => x.status === 'alive' || x.status === 'rescued').length
+  const inMig = migrations.filter((m) => m.to === sel).map((m) => m.from)
+  const outMig = migrations.filter((m) => m.from === sel).map((m) => m.to)
 
   return (
     <div className="col" style={{ gap: '1rem' }}>
       <div className="col" style={{ gap: '0.3rem' }}>
-        <span className="mono-meta">Islands · {islands.join(' / ')}</span>
-        <h1 className="sentence">Same brief, {islands.length === 3 ? 'three' : islands.length} cultures, divergent species.</h1>
+        <div className="row">
+          <button onClick={() => setSel(null)}>← World</button>
+          <span className="mono-meta">Islands · {sel}</span>
+        </div>
       </div>
-      <div className="islands-grid" style={{ gridTemplateColumns: `repeat(${islands.length}, minmax(0,1fr))` }}>
-        {islands.map((isl) => {
+      <div className="islands-grid" style={{ gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)' }}>
+        <div className="panel col" style={{ ['--ic' as string]: islandColor(sel), gap: '0.5rem' }}>
+          <h3>Population</h3>
+          <div className="small">
+            {selAds.length} ads bred · {living} living
+          </div>
+          {bestAd && (
+            <div className="profile-card" style={{ borderColor: islandColor(sel) + '88' }}>
+              <div className="caps" style={{ color: islandColor(sel) }}>
+                Best ad · fitness {primaryFitness(bestAd).toFixed(2)} · gen {bestAd.generation}
+              </div>
+              <div style={{ fontSize: '1.05rem' }}>{bestAd.headline}</div>
+              <div className="tiny muted">{bestAd.species_name}</div>
+            </div>
+          )}
+          {(inMig.length > 0 || outMig.length > 0) && (
+            <div className="small">
+              <span className="caps faint">Migrations</span>{' '}
+              {inMig.length > 0 && <>arrived from {inMig.join(', ')}</>}
+              {inMig.length > 0 && outMig.length > 0 && ' · '}
+              {outMig.length > 0 && <>sent to {outMig.join(', ')}</>}
+            </div>
+          )}
+        </div>
+        {[sel].map((isl) => {
           const { out, pool, latest } = dominant(state, isl)
           const c = islandColor(isl)
           return (
