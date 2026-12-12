@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import * as d3 from 'd3'
 import { Link } from 'react-router-dom'
 import { useRun } from '../state/context'
@@ -8,6 +8,7 @@ import { primaryFitness, primaryFitnessKind, type Ad } from '../types'
 import { CrowdHelix, HelixLink, dot2, numberWord, type CrowdBucket, type StrandKind } from '../components/dna'
 import { SourceBadge } from '../components/bits'
 import { JevVerdictPanel, fitnessKeyLabel, fitnessKeyValue } from '../components/jev'
+import { QUALITY_MODES, qualityByGeneration, type QualityMode } from '../state/quality'
 
 const PILL_W = 228
 const PILL_H = 40
@@ -63,22 +64,6 @@ function layout(state: RunState) {
   return { COL, islands, nGen, bandTop, bandRows, H, W: (nGen - 1) * COL + PILL_W + 60, pos }
 }
 
-function stats(state: RunState) {
-  const islands = islandsOf(state)
-  const out: { island: string; gen: number; best: number; mean: number }[] = []
-  for (const g of state.generations) {
-    for (const isl of islands) {
-      const vals = g.ad_ids
-        .map((id) => state.ads[id])
-        .filter((a) => a && a.island === isl && primaryFitnessKind(a) !== null)
-        .map(primaryFitness)
-      if (!vals.length) continue
-      out.push({ island: isl, gen: g.index, best: d3.max(vals) ?? 0, mean: d3.mean(vals) ?? 0 })
-    }
-  }
-  return out
-}
-
 export function crowdBuckets(state: RunState, adId: string | null): { buckets: CrowdBucket[]; judge: string | null; kind: string | null } {
   // CONTRACT §10: the persistent twins' votes (would buy / share / ignore) when the run has them
   const tv = adId ? state.twinVotes[adId] : null
@@ -112,11 +97,15 @@ export function crowdBuckets(state: RunState, adId: string | null): { buckets: C
 export function TreeScreen() {
   const { state, openAd, selectAd, selectedAdId, basePath } = useRun()
   const L = useMemo(() => layout(state), [state])
-  const S = useMemo(() => stats(state), [state])
+  const [qMode, setQMode] = useState<QualityMode>('quality')
+  const S = useMemo(
+    () => qualityByGeneration(state.generations, state.ads, state.reactions, islandsOf(state), qMode),
+    [state, qMode],
+  )
   const lineage = useMemo(() => lineageSet(state), [state])
   const winner = state.winnerId ? state.ads[state.winnerId] : null
 
-  // fitness chart
+  // quality-by-generation chart (0..100)
   const CW = 520
   const CH = 260
   const cm = { l: 40, r: 16, t: 16, b: 30 }
@@ -126,7 +115,7 @@ export function TreeScreen() {
     .range([cm.l, CW - cm.r])
   const cy = d3
     .scaleLinear()
-    .domain([0, 1])
+    .domain([0, 100])
     .range([CH - cm.b, cm.t])
   const line = d3
     .line<{ gen: number; v: number }>()
@@ -314,14 +303,35 @@ export function TreeScreen() {
         </div>
         {(winner ?? featured) && <JevVerdictPanel ad={(winner ?? featured)!} />}
         <div className="card-p">
-          <h4>Fitness by generation</h4>
-          <p>Solid = best, dashed = mean, per island. Fitness = ensemble of the simulated crowd and Jev (both AI).</p>
+          <h4>Quality by generation</h4>
+          <div className="seg" role="group" aria-label="Quality measure" style={{ margin: '0.2rem 0 0.5rem', flexWrap: 'wrap' }}>
+            {QUALITY_MODES.map((m) => (
+              <button
+                key={m.key}
+                className={qMode === m.key ? 'on' : ''}
+                onClick={() => setQMode(m.key)}
+                style={{ fontSize: '0.74rem', padding: '0.22rem 0.6rem', minHeight: 0, whiteSpace: 'nowrap' }}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+          <p>
+            Solid = best, dashed = mean, per island; judged ads only (predator kills excluded).{' '}
+            {qMode === 'quality'
+              ? 'Quality = ½ crowd rating (absolute 1–5 panel score) + ½ Jev score, both AI, on 0–100.'
+              : qMode === 'jev'
+                ? 'Jev only: the independent judge agent’s score (AI), on 0–100.'
+                : qMode === 'rating'
+                  ? 'Crowd rating only: the simulated panel’s absolute 1–5 rating (AI), on 0–100.'
+                  : 'Ensemble (relative): the selection fitness. It includes within-generation feed attention, rank-normalised per island, so it is relative by design and stays flat across generations.'}
+          </p>
           <svg viewBox={`0 0 ${CW} ${CH}`} style={{ width: '100%' }} className="chart">
-            {[0, 0.25, 0.5, 0.75, 1].map((t) => (
+            {[0, 25, 50, 75, 100].map((t) => (
               <g key={t}>
                 <line x1={cm.l} x2={CW - cm.r} y1={cy(t)} y2={cy(t)} className="grid" />
                 <text x={cm.l - 8} y={cy(t) + 4} textAnchor="end">
-                  {dot2(t)}
+                  {t}
                 </text>
               </g>
             ))}
@@ -351,7 +361,7 @@ export function TreeScreen() {
                 <span key={isl}>
                   <i style={{ background: islandColor(isl) }} />
                   {isl}
-                  {last && ` best ${dot2(last.best)} · mean ${dot2(last.mean)}`}
+                  {last && ` best ${Math.round(last.best)} · mean ${Math.round(last.mean)}`}
                 </span>
               )
             })}
