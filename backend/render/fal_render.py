@@ -71,6 +71,16 @@ def fal_available() -> bool:
     return bool(os.getenv("FAL_KEY") or (os.getenv("FAL_KEY_ID") and os.getenv("FAL_KEY_SECRET")))
 
 
+_SEMS: dict = {}
+
+
+def _fal_sem():  # one semaphore per event loop (tests use several loops)
+    loop = asyncio.get_running_loop()
+    if loop not in _SEMS:
+        _SEMS[loop] = asyncio.Semaphore(int(os.getenv("FAL_CONCURRENCY", "3")))
+    return _SEMS[loop]
+
+
 def image_model() -> str:
     return os.getenv("FAL_IMAGE_MODEL") or DEFAULT_IMAGE_MODEL
 
@@ -372,8 +382,19 @@ async def _render_key_image_locked(ad: Ad, brief: Brief, run_dir: Path) -> Asset
 
     await _reserve(run_dir, cost, f"image {ad.id} ({model})")  # raises FalBudgetExceeded
     try:
-        res = await fal_client.subscribe_async(model, arguments=args, headers=FAL_HEADERS,
-                                               client_timeout=IMAGE_TIMEOUT_S)
+        res = None
+        for attempt in range(3):  # fal rate-limits bursts: cap concurrency, retry 429/5xx with backoff
+            try:
+                async with _fal_sem():
+                    res = await fal_client.subscribe_async(model, arguments=args, headers=FAL_HEADERS,
+                                                           client_timeout=IMAGE_TIMEOUT_S)
+                break
+            except Exception as e:
+                code = getattr(e, "status_code", None) or getattr(getattr(e, "response", None), "status_code", None)
+                log.warning("fal render attempt %d for %s: %s %s", attempt + 1, ad.id, type(e).__name__, code)
+                if attempt == 2 or not (code in (429, 408) or (isinstance(code, int) and code >= 500)):
+                    raise
+                await asyncio.sleep(2 * (attempt + 1))
         img = (res.get("images") or [None])[0]
         if not img or not img.get("url"):
             raise RuntimeError("fal returned no image")
